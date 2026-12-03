@@ -8,6 +8,8 @@ export interface UserInfo {
   display_name?: string
   /** 用户拥有的角色编码。 */
   roles?: string[]
+  /** 用户拥有的细粒度权限编码。 */
+  permissions?: string[]
 }
 
 /** 登录表单提交给后端的数据。 */
@@ -40,5 +42,12 @@ export interface BackendRoute {
   title?: string
   icon?: string
   hidden?: boolean
+  permissions?: string[]
+  roles?: string[]
+  alwaysShow?: boolean
+  noCache?: boolean
+  affix?: boolean
+  activeMenu?: string
+  breadcrumb?: boolean
   children?: BackendRoute[]
 }

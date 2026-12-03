@@ -1,17 +1,18 @@
 <script setup lang="ts">
 import { useRouter } from 'vue-router'
 
-import { resetDynamicRoutes } from '@/router/dynamic'
 import { useAuthStore } from '@/stores/auth'
+import { usePermissionStore } from '@/stores/permission'
 
 defineOptions({ name: 'BusinessAView' })
 
 const router = useRouter()
 const authStore = useAuthStore()
+const permissionStore = usePermissionStore()
 
 /** 清理权限路由和登录状态，然后使用 Vue Router 返回登录页。 */
 async function logout(): Promise<void> {
-  resetDynamicRoutes()
+  permissionStore.resetRoutes()
   authStore.logout()
   await router.replace('/login')
 }

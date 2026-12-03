@@ -1,0 +1,45 @@
+import router from '@/router'
+import { useAuthStore } from '@/stores/auth'
+import { usePermissionStore } from '@/stores/permission'
+
+const whiteList = ['/login']
+
+router.beforeEach(async (to) => {
+  const authStore = useAuthStore()
+  const permissionStore = usePermissionStore()
+
+  if (!authStore.isAuthenticated) {
+    if (whiteList.includes(to.path)) return true
+    return { name: 'login', query: { redirect: to.fullPath } }
+  }
+
+  if (to.path === '/login') return '/'
+
+  if (!permissionStore.loaded) {
+    try {
+      const routes = await permissionStore.generateRoutes(
+        router,
+        authStore.roles,
+        authStore.permissions,
+      )
+
+      if (to.path === '/') return routes[0]?.path ?? { name: 'not-found' }
+      return { path: to.fullPath, replace: true }
+    } catch {
+      permissionStore.resetRoutes()
+      authStore.logout()
+      return { name: 'login', query: { redirect: to.fullPath } }
+    }
+  }
+
+  if (to.path === '/') return permissionStore.accessRoutes[0]?.path ?? { name: 'not-found' }
+  return true
+})
+
+router.afterEach((to) => {
+  document.title = to.meta.title ? `${String(to.meta.title)} - AI 内容增长系统` : 'AI 内容增长系统'
+})
+
+router.onError((error) => {
+  console.error('[Router Error]', error)
+})

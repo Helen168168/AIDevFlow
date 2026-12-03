@@ -1,19 +1,18 @@
 import { createApp } from 'vue'
 import ElementPlus from 'element-plus'
-import { createPinia } from 'pinia'
 
 import App from './App.vue'
 import { setLoginRedirectHandler } from './infrastructure/request/loginRedirect'
 import router from './router'
-import { resetDynamicRoutes } from './router/dynamic'
 import { useAuthStore } from './stores/auth'
+import pinia from './stores'
+import { usePermissionStore } from './stores/permission'
 
 import 'element-plus/dist/index.css'
 import './styles/index.scss'
 
 // 创建 Vue 根应用与全局 Pinia 状态容器。
 const app = createApp(App)
-const pinia = createPinia()
 
 // 插件注册顺序：Pinia 必须早于 Router，因为导航守卫会读取认证 Store。
 app.use(pinia)
@@ -21,7 +20,7 @@ app.use(pinia)
 // 将会话失效后的跳转行为注入 Axios 层，避免 Axios 与 Router 形成循环依赖。
 setLoginRedirectHandler(async (redirectPath) => {
   // 先同步清理内存状态与动态权限路由，再进入登录页。
-  resetDynamicRoutes()
+  usePermissionStore(pinia).resetRoutes()
   useAuthStore(pinia).logout()
 
   await router.replace({
@@ -29,6 +28,9 @@ setLoginRedirectHandler(async (redirectPath) => {
     query: { redirect: redirectPath },
   })
 })
+
+// 全局路由守卫依赖已经激活的 Pinia，因此在 app.use(pinia) 后加载。
+await import('./permission')
 
 app.use(router)
 // 全量注册 Element Plus；后续如需减小打包体积可改为按需引入。
