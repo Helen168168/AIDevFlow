@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import type { FormInstance, FormRules } from 'element-plus'
 import { computed, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import { CommonForm, type CommonFormField } from '@/components/common-form'
 import { useAuthStore } from '@/stores/auth'
 import type { LoginRequest } from '@/types/auth'
 
@@ -12,8 +12,6 @@ defineOptions({ name: 'LoginView' })
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
-// Element Plus 表单实例用于主动执行整张表单校验。
-const formRef = ref<FormInstance>()
 // 控制按钮加载状态，防止用户连续重复提交。
 const submitting = ref(false)
 const errorMessage = ref('')
@@ -24,17 +22,26 @@ const redirectPath = computed(() =>
 )
 
 // 前端基础必填校验；账号密码是否正确仍由 Python 后端判断。
-const rules: FormRules<LoginRequest> = {
-  username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
-  password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
-}
+const fields: CommonFormField[] = [
+  {
+    prop: 'username',
+    label: '用户名',
+    placeholder: '请输入用户名',
+    autocomplete: 'username',
+    rules: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
+  },
+  {
+    prop: 'password',
+    label: '密码',
+    type: 'password',
+    placeholder: '请输入密码',
+    autocomplete: 'current-password',
+    rules: [{ required: true, message: '请输入密码', trigger: 'blur' }],
+  },
+]
 
 /** 校验表单、调用登录接口，并跳转到用户最初想访问的页面。 */
 async function submit(): Promise<void> {
-  // Element Plus 校验失败会抛错，这里统一转换成 false，避免继续请求后端。
-  const valid = await formRef.value?.validate().catch(() => false)
-  if (!valid) return
-
   submitting.value = true
   errorMessage.value = ''
 
@@ -63,42 +70,13 @@ async function submit(): Promise<void> {
 
       <ElAlert v-if="errorMessage" :title="errorMessage" type="error" show-icon :closable="false" />
 
-      <ElForm
-        ref="formRef"
-        :model="form"
-        :rules="rules"
-        label-position="top"
-        @submit.prevent="submit"
-      >
-        <ElFormItem label="用户名" prop="username">
-          <ElInput
-            v-model="form.username"
-            autocomplete="username"
-            placeholder="请输入用户名"
-            size="large"
-          />
-        </ElFormItem>
-        <ElFormItem label="密码" prop="password">
-          <ElInput
-            v-model="form.password"
-            autocomplete="current-password"
-            placeholder="请输入密码"
-            show-password
-            size="large"
-            type="password"
-            @keyup.enter="submit"
-          />
-        </ElFormItem>
-        <ElButton
-          class="login-card__submit"
-          type="primary"
-          size="large"
-          :loading="submitting"
-          @click="submit"
-        >
-          登录
-        </ElButton>
-      </ElForm>
+      <CommonForm
+        v-model="form"
+        :fields="fields"
+        :loading="submitting"
+        submit-text="登录"
+        @submit="submit"
+      />
     </section>
   </main>
 </template>
@@ -144,13 +122,13 @@ async function submit(): Promise<void> {
     letter-spacing: 0.14em;
   }
 
-  &__submit {
-    width: 100%;
-    margin-top: 8px;
-  }
-
   .el-alert {
     margin-bottom: 20px;
+  }
+
+  :deep(.common-form__actions .el-button) {
+    width: 100%;
+    margin-top: 8px;
   }
 }
 
