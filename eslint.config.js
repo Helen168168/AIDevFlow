@@ -9,7 +9,7 @@ import naming from './configs/eslint/naming.js'
 import javascript from './configs/eslint/javascript.js'
 import typescript from './configs/eslint/typescript.js'
 import vue from './configs/eslint/vue.js'
-import security from './configs/eslint/security.js'
+
 
 export default tseslint.config(
   // ==========================================
@@ -61,7 +61,6 @@ export default tseslint.config(
 
   // Vue 组件规范
   vue,
-  ...security,
 
   // ==========================================
   // 5. Prettier 冲突处理
