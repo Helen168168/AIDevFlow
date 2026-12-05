@@ -30,8 +30,10 @@ service.interceptors.response.use(
       return response
     }
 
-    // 401 表示 Token 无效或过期：刷新 Token 后重放当前请求。
-    if (code === 401) {
+    const cannotRefresh = config.notNeedToken || config.url?.includes('auth/refresh')
+
+    // 普通业务请求返回 401 时刷新；登录和刷新接口本身不重复刷新。
+    if (code === 401 && !cannotRefresh) {
       return refreshToken(config, service)
     }
 

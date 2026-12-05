@@ -1,0 +1,84 @@
+<div id="pinia-router-flow">
+  <div class="nav nav-pills" role="tablist" aria-label="封装流程">
+    <button class="nav-link active" id="pinia-tab" role="tab" aria-controls="pinia-panel" aria-selected="true" type="button">Pinia 流程</button>
+    <button class="nav-link" id="router-tab" role="tab" aria-controls="router-panel" aria-selected="false" type="button">Router 流程</button>
+  </div>
+
+  <section id="pinia-panel" role="tabpanel" aria-labelledby="pinia-tab">
+    <h1>Pinia：状态从创建到消费</h1>
+    <svg class="flow" viewBox="0 0 960 470" role="img" aria-labelledby="pinia-title pinia-desc">
+      <title id="pinia-title">Pinia 封装流程</title>
+      <desc id="pinia-desc">从创建 Pinia 实例、注册插件、定义 Store，到页面调用和状态持久化的流程。</desc>
+      <defs><marker id="arrow-p" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" /></marker></defs>
+      <g class="links">
+        <line x1="190" y1="90" x2="280" y2="90"/><line x1="450" y1="90" x2="540" y2="90"/><line x1="710" y1="90" x2="800" y2="90"/>
+        <line x1="880" y1="130" x2="880" y2="205"/><line x1="800" y1="245" x2="710" y2="245"/><line x1="540" y1="245" x2="450" y2="245"/>
+        <line x1="280" y1="245" x2="190" y2="245"/><line x1="110" y1="285" x2="110" y2="360"/><line x1="190" y1="400" x2="280" y2="400"/>
+      </g>
+      <g class="node series1"><rect x="20" y="50" width="170" height="80" rx="12"/><text x="105" y="80">创建容器</text><text class="sub" x="105" y="105">stores/index.ts</text></g>
+      <g class="node"><rect x="280" y="50" width="170" height="80" rx="12"/><text x="365" y="80">注册到 Vue</text><text class="sub" x="365" y="105">app.use(pinia)</text></g>
+      <g class="node series2"><rect x="540" y="50" width="170" height="80" rx="12"/><text x="625" y="80">定义领域 Store</text><text class="sub" x="625" y="105">defineStore(...)</text></g>
+      <g class="node"><rect x="790" y="50" width="170" height="80" rx="12"/><text x="875" y="80">组件获取 Store</text><text class="sub" x="875" y="105">useAuthStore()</text></g>
+      <g class="node series3"><rect x="790" y="205" width="170" height="80" rx="12"/><text x="875" y="235">调用 action</text><text class="sub" x="875" y="260">login / logout</text></g>
+      <g class="node"><rect x="540" y="205" width="170" height="80" rx="12"/><text x="625" y="235">基础设施 / API</text><text class="sub" x="625" y="260">loginApi · token</text></g>
+      <g class="node series1"><rect x="280" y="205" width="170" height="80" rx="12"/><text x="365" y="235">更新响应式状态</text><text class="sub" x="365" y="260">token · user · routes</text></g>
+      <g class="node"><rect x="20" y="205" width="170" height="80" rx="12"/><text x="105" y="235">派生状态</text><text class="sub" x="105" y="260">computed roles 等</text></g>
+      <g class="node series2"><rect x="20" y="360" width="170" height="80" rx="12"/><text x="105" y="390">视图自动刷新</text><text class="sub" x="105" y="415">模板 / 守卫读取</text></g>
+      <g class="node"><rect x="280" y="360" width="250" height="80" rx="12"/><text x="405" y="390">按需持久化</text><text class="sub" x="405" y="415">Token / localStorage</text></g>
+    </svg>
+    <div class="card detail"><strong>核心边界</strong><span>页面只调用 Store；Store 再协调 API、Token 与 Router 动态路由，不让页面直接操作底层设施。</span></div>
+  </section>
+
+  <section id="router-panel" role="tabpanel" aria-labelledby="router-tab" hidden>
+    <h1>Router：启动、鉴权与动态注册</h1>
+    <svg class="flow" viewBox="0 0 960 600" role="img" aria-labelledby="router-title router-desc">
+      <title id="router-title">Router 封装流程</title>
+      <desc id="router-desc">应用启动后注册 Pinia，加载守卫；导航时判断 Token，登录后拉取后端菜单，转换并注册动态路由，最后进入目标页面。</desc>
+      <defs><marker id="arrow-r" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto-start-reverse"><path d="M 0 0 L 10 5 L 0 10 z" /></marker></defs>
+      <g class="links router-links">
+        <line x1="180" y1="75" x2="255" y2="75"/><line x1="435" y1="75" x2="510" y2="75"/><line x1="690" y1="75" x2="765" y2="75"/>
+        <line x1="855" y1="115" x2="855" y2="180"/><line x1="765" y1="220" x2="690" y2="220"/>
+        <line x1="510" y1="220" x2="435" y2="220"/><line x1="345" y1="260" x2="345" y2="325"/>
+        <line x1="255" y1="365" x2="180" y2="365"/><line x1="90" y1="405" x2="90" y2="470"/>
+        <line x1="180" y1="510" x2="255" y2="510"/><line x1="435" y1="510" x2="510" y2="510"/><line x1="690" y1="510" x2="765" y2="510"/>
+        <path d="M765 220 H735 V365 H690"/><path class="branch" d="M765 220 H735 V145 H510"/>
+      </g>
+      <g class="node series1"><rect x="0" y="35" width="180" height="80" rx="12"/><text x="90" y="65">创建 Router</text><text class="sub" x="90" y="90">constantRoutes</text></g>
+      <g class="node"><rect x="255" y="35" width="180" height="80" rx="12"/><text x="345" y="65">先注册 Pinia</text><text class="sub" x="345" y="90">守卫依赖 Store</text></g>
+      <g class="node"><rect x="510" y="35" width="180" height="80" rx="12"/><text x="600" y="65">加载全局守卫</text><text class="sub" x="600" y="90">permission/index.ts</text></g>
+      <g class="node series2"><rect x="765" y="35" width="190" height="80" rx="12"/><text x="860" y="65">发生页面导航</text><text class="sub" x="860" y="90">beforeEach(to)</text></g>
+      <g class="node decision"><path d="M855 180 L945 220 L855 260 L765 220 Z"/><text x="855" y="217">有 Token？</text><text class="sub" x="855" y="238">authStore</text></g>
+      <g class="node"><rect x="510" y="180" width="180" height="80" rx="12"/><text x="600" y="210">无 Token</text><text class="sub" x="600" y="235">跳转 /login?redirect</text></g>
+      <g class="node decision"><path d="M345 325 L435 365 L345 405 L255 365 Z"/><text x="345" y="362">路由已加载？</text><text class="sub" x="345" y="383">permission.loaded</text></g>
+      <g class="node"><rect x="0" y="325" width="180" height="80" rx="12"/><text x="90" y="355">请求后端菜单</text><text class="sub" x="90" y="380">GET auth/routes</text></g>
+      <g class="node"><rect x="0" y="470" width="180" height="80" rx="12"/><text x="90" y="500">转换 / 过滤</text><text class="sub" x="90" y="525">glob + roles / perms</text></g>
+      <g class="node series3"><rect x="255" y="470" width="180" height="80" rx="12"/><text x="345" y="500">动态注册</text><text class="sub" x="345" y="525">router.addRoute()</text></g>
+      <g class="node"><rect x="510" y="470" width="180" height="80" rx="12"/><text x="600" y="500">保存权限状态</text><text class="sub" x="600" y="525">accessRoutes · loaded</text></g>
+      <g class="node series1"><rect x="765" y="470" width="190" height="80" rx="12"/><text x="860" y="500">replace 重新匹配</text><text class="sub" x="860" y="525">进入目标页面</text></g>
+    </svg>
+    <div class="viz-grid notes">
+      <div class="card detail"><strong>登录成功</strong><span>登录页只保存认证状态，然后回到 redirect；真正的菜单加载发生在下一次路由守卫中。</span></div>
+      <div class="card detail"><strong>退出 / 401</strong><span>resetRoutes() 调用已保存的 removeRoute 回调，再清 Token，保证切换账号不继承旧权限。</span></div>
+    </div>
+  </section>
+</div>
+
+<style>
+#pinia-router-flow { display:grid; gap:calc(var(--font-size-base) * 1); }
+#pinia-router-flow section { display:grid; gap:calc(var(--font-size-base) * .5); }
+#pinia-router-flow .flow { width:100%; height:auto; overflow:visible; }
+#pinia-router-flow .links line, #pinia-router-flow .links path { stroke:var(--border); stroke-width:2; fill:none; marker-end:url(#arrow-p); }
+#pinia-router-flow .router-links line, #pinia-router-flow .router-links path { marker-end:url(#arrow-r); }
+#pinia-router-flow .links .branch { stroke-dasharray:6 5; }
+#pinia-router-flow marker path { fill:var(--muted-foreground); }
+#pinia-router-flow .node rect, #pinia-router-flow .node > path { fill:var(--card); stroke:var(--border); stroke-width:1; }
+#pinia-router-flow .node.series1 rect { fill:color-mix(in srgb, var(--viz-series-1) 14%, var(--card)); }
+#pinia-router-flow .node.series2 rect { fill:color-mix(in srgb, var(--viz-series-2) 14%, var(--card)); }
+#pinia-router-flow .node.series3 rect { fill:color-mix(in srgb, var(--viz-series-3) 14%, var(--card)); }
+#pinia-router-flow .node text { fill:var(--foreground); text-anchor:middle; font-weight:500; font-size:14px; }
+#pinia-router-flow .node .sub { fill:var(--muted-foreground); font-weight:400; font-size:12px; }
+#pinia-router-flow .detail { display:flex; gap:calc(var(--font-size-base) * .5); align-items:baseline; }
+#pinia-router-flow .detail span { color:var(--muted-foreground); }
+#pinia-router-flow .notes { grid-template-columns:repeat(2,minmax(0,1fr)); }
+@media (max-width:600px) { #pinia-router-flow .notes { grid-template-columns:1fr; } #pinia-router-flow .detail { align-items:flex-start; flex-direction:column; } }
+</style>

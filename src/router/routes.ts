@@ -5,19 +5,19 @@ export const constantRoutes: RouteRecordRaw[] = [
   {
     path: '/login',
     name: 'login',
-    component: () => import('@/views/login/LoginView.vue'),
+    component: () => import('@/views/login/loginView.vue'),
     meta: { public: true, title: '登录', hidden: true },
   },
   {
     path: '/401',
     name: 'unauthorized',
-    component: () => import('@/views/error/UnauthorizedView.vue'),
+    component: () => import('@/views/error/unauthorizedView.vue'),
     meta: { title: '无权访问', hidden: true },
   },
   {
     path: '/:pathMatch(.*)*',
     name: 'not-found',
-    component: () => import('@/views/error/NotFoundView.vue'),
+    component: () => import('@/views/error/notFoundView.vue'),
     meta: { title: '页面不存在', hidden: true },
   },
 ]
