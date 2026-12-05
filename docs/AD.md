@@ -94,7 +94,7 @@
 src/
 ├── views/                       # 业务应用层，按业务模块组织
 │   └── businessA/               # 示例业务模块
-│       ├── A.vue                # 业务页面
+│       ├── dashboardView.vue    # 业务页面
 │       ├── config.ts            # 业务配置
 │       ├── components/          # 业务专属组件（按需创建）
 │       ├── configs/             # 复杂表单、列表配置（按需创建）
@@ -102,11 +102,11 @@ src/
 │       └── workflows/           # 业务操作流程（按需创建）
 │
 ├── components/                  # 公共组件层
-│   ├── Form/
-│   ├── Table/
-│   ├── Search/
-│   ├── Pagination/
-│   └── Upload/
+│   ├── form/
+│   ├── table/
+│   ├── search/
+│   ├── pagination/
+│   └── upload/
 │
 ├── stores/                      # 应用能力：状态管理
 ├── router/                      # 应用能力：路由控制
@@ -127,7 +127,7 @@ src/
 ├── types/                       # TypeScript 公共类型
 ├── assets/                      # 静态资源
 ├── styles/                      # 全局样式与主题变量
-├── App.vue
+├── app.vue
 └── main.ts
 ```
 

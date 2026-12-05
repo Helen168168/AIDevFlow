@@ -3,7 +3,7 @@ defineOptions({ name: 'UnauthorizedView' })
 </script>
 
 <template>
-  <main class="unauthorized">
+  <main class="error-page">
     <h1>401</h1>
     <p>你没有访问该页面的权限。</p>
     <RouterLink to="/">返回首页</RouterLink>
@@ -11,7 +11,7 @@ defineOptions({ name: 'UnauthorizedView' })
 </template>
 
 <style scoped lang="scss">
-.unauthorized {
+.error-page {
   min-height: 100vh;
   display: grid;
   place-content: center;
