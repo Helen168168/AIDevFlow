@@ -161,6 +161,18 @@ export default [
     },
   },
 
+  // 页面文件使用 camelCase，组件定义使用 PascalCase。
+  // 两者仅首字母大小写不同，分别由文件规则和组件规则独立校验。
+  {
+    name: 'project/view-component-naming',
+
+    files: ['src/views/**/*.vue'],
+
+    rules: {
+      'vue/match-component-file-name': 'off',
+    },
+  },
+
   // ==========================================
   // 3. 文件及目录命名规范
   // ==========================================
@@ -185,17 +197,9 @@ export default [
           // CommonForm.vue
           'src/components/common*/**/*.vue': 'PASCAL_CASE',
 
-          // 业务组件：小驼峰
-          // articleCard.vue
-          'src/components/business/**/*.vue': 'CAMEL_CASE',
-
-          // 应用级组件：小驼峰
-          // appShell.vue
-          'src/components/appShell/**/*.vue': 'CAMEL_CASE',
-
-          // 业务页面：大驼峰
-          // DashboardView.vue
-          'src/views/**/*.vue': 'PASCAL_CASE',
+          // 业务页面：小驼峰
+          // dashboardView.vue
+          'src/views/**/*.vue': 'CAMEL_CASE',
 
           // 根应用组件：App.vue
           'src/*.vue': 'PASCAL_CASE',

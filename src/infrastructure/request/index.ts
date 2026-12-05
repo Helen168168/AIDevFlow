@@ -30,7 +30,7 @@ service.interceptors.response.use(
       return response
     }
 
-    const cannotRefresh = config.notNeedToken || config.url?.includes('auth/refresh')
+    const cannotRefresh = (config.notNeedToken ?? false) || config.url?.includes('auth/refresh')
 
     // 普通业务请求返回 401 时刷新；登录和刷新接口本身不重复刷新。
     if (code === 401 && !cannotRefresh) {

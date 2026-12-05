@@ -2,7 +2,7 @@
 import { onMounted, reactive, ref } from 'vue'
 
 import { personnelPages } from '@/api/personnel'
-import AppShell from '@/components/appShell/appShell.vue'
+import AppShell from '@/components/appShell/AppShell.vue'
 import type { Personnel } from '@/types/demo'
 
 defineOptions({ name: 'PersonnelView' })
