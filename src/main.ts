@@ -1,7 +1,7 @@
 import { createApp, type Component } from 'vue'
 import ElementPlus from 'element-plus'
 
-import App from './app.vue'
+import App from './App.vue'
 import { setLoginRedirectHandler } from './infrastructure/request/loginRedirect'
 import router from './router'
 import { useAuthStore } from './stores/auth'
