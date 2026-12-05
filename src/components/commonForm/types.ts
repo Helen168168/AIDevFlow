@@ -1,13 +1,7 @@
 import type { FormItemRule } from 'element-plus'
 
 export type CommonFormFieldType =
-  | 'input'
-  | 'password'
-  | 'textarea'
-  | 'select'
-  | 'number'
-  | 'date'
-  | 'switch'
+  'input' | 'password' | 'textarea' | 'select' | 'number' | 'date' | 'switch'
 
 export interface CommonFormOption {
   label: string

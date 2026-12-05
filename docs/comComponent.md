@@ -18,13 +18,13 @@
 
 根据组件实际职责选择以下接口，不强制全部实现。
 
-| 接口 | 职责 | 示例 |
-|---|---|---|
-| Props | 外部配置、数据及控制状态 | fields、columns、loading |
-| v-model | 外部可编辑数据 | modelValue、visible |
-| Emits | 通知父组件交互行为及结果 | submit、reset、change |
-| Slots | 自定义内容及特殊场景扩展 | header、footer、actions |
-| Expose | 开放必要的主动调用方法 | validate、resetFields |
+| 接口    | 职责                     | 示例                     |
+| ------- | ------------------------ | ------------------------ |
+| Props   | 外部配置、数据及控制状态 | fields、columns、loading |
+| v-model | 外部可编辑数据           | modelValue、visible      |
+| Emits   | 通知父组件交互行为及结果 | submit、reset、change    |
+| Slots   | 自定义内容及特殊场景扩展 | header、footer、actions  |
+| Expose  | 开放必要的主动调用方法   | validate、resetFields    |
 
 ### 设计要求
 
@@ -100,7 +100,7 @@
 基础目录结构：
 
 ```text
-src/components/common-form/
+src/components/commonForm/
 ├── CommonForm.vue
 ├── types.ts
 └── index.ts
@@ -126,6 +126,7 @@ src/components/common-form/
 ## 8. 复杂度控制
 
 当出现以下情况时，应重新评估组件设计：
+
 - Props 数量持续增加。
 - 条件分支过多。
 - 多个布尔属性组合控制一种行为。
@@ -146,6 +147,7 @@ src/components/common-form/
 ## 9. 封装验收
 
 完成公共组件开发后，检查以下内容：
+
 - [ ] 组件抽取方案已经用户确认。
 - [ ] 已优先检查并复用项目现有组件。
 - [ ] 组件职责单一、明确。

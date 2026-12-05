@@ -25,7 +25,10 @@ const defaults: LayoutSettings = {
 
 function restoreSettings(): LayoutSettings {
   try {
-    return { ...defaults, ...JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') }
+    const storedSettings = JSON.parse(localStorage.getItem(SETTINGS_KEY) ?? '{}') as unknown
+    return typeof storedSettings === 'object' && storedSettings !== null
+      ? { ...defaults, ...storedSettings }
+      : { ...defaults }
   } catch {
     return { ...defaults }
   }

@@ -43,7 +43,7 @@ GET auth/routes
   {
     "path": "/business-a",
     "name": "business-a",
-    "component": "businessA/A",
+    "component": "businessA/BusinessAView",
     "title": "内容增长工作台"
   }
 ]
@@ -59,8 +59,8 @@ GET auth/routes
 组件对应关系：
 
 ```text
-后端返回：businessA/A
-实际文件：src/views/businessA/A.vue
+后端返回：businessA/BusinessAView
+实际文件：src/views/businessA/BusinessAView.vue
 ```
 
 `component` 不要包含 `src/views/` 和 `.vue`。

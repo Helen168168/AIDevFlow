@@ -37,8 +37,11 @@ export const useTagsViewStore = defineStore('tagsView', () => {
     const view = toTagView(route)
     const index = visitedViews.value.findIndex((item) => item.path === view.path)
 
-    if (index >= 0) visitedViews.value[index] = view
-    else visitedViews.value.push(view)
+    if (index >= 0) {
+      visitedViews.value[index] = view
+    } else {
+      visitedViews.value.push(view)
+    }
 
     if (!route.meta.noCache && view.name && !cachedViews.value.includes(view.name)) {
       cachedViews.value.push(view.name)
@@ -55,7 +58,9 @@ export const useTagsViewStore = defineStore('tagsView', () => {
   }
 
   function removeOtherViews(path: string): void {
-    const keep = visitedViews.value.filter((item) => item.meta.affix || item.path === path)
+    const keep = visitedViews.value.filter(
+      (item) => (item.meta.affix ?? false) || item.path === path,
+    )
     visitedViews.value = keep
     cachedViews.value = keep.flatMap((item) => (item.name && !item.meta.noCache ? [item.name] : []))
   }
@@ -70,7 +75,9 @@ export const useTagsViewStore = defineStore('tagsView', () => {
 
   function removeLeftViews(path: string): void {
     const index = visitedViews.value.findIndex((item) => item.path === path)
-    if (index < 0) return
+    if (index < 0) {
+      return
+    }
 
     const removable = visitedViews.value
       .slice(0, index)
@@ -81,7 +88,9 @@ export const useTagsViewStore = defineStore('tagsView', () => {
 
   function removeRightViews(path: string): void {
     const index = visitedViews.value.findIndex((item) => item.path === path)
-    if (index < 0) return
+    if (index < 0) {
+      return
+    }
 
     const removable = visitedViews.value
       .slice(index + 1)

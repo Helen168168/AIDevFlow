@@ -39,7 +39,7 @@ const emit = defineEmits<{
   reset: []
 }>()
 
-const model = defineModel<Record<string, any>>({ required: true })
+const model = defineModel<Record<string, unknown>>({ required: true })
 const formRef = ref<FormInstance>()
 
 async function validate(): Promise<boolean> {
@@ -47,7 +47,9 @@ async function validate(): Promise<boolean> {
 }
 
 async function handleSubmit(): Promise<void> {
-  if (await validate()) emit('submit')
+  if (await validate()) {
+    emit('submit')
+  }
 }
 
 function resetFields(): void {
@@ -124,7 +126,13 @@ defineExpose({ validate, resetFields, clearValidate, formRef })
               <ElInput
                 v-else
                 v-model="model[field.prop]"
-                :type="field.type === 'password' ? 'password' : field.type === 'textarea' ? 'textarea' : 'text'"
+                :type="
+                  field.type === 'password'
+                    ? 'password'
+                    : field.type === 'textarea'
+                      ? 'textarea'
+                      : 'text'
+                "
                 :placeholder="field.placeholder ?? `请输入${field.label}`"
                 :disabled="field.disabled"
                 :clearable="field.clearable ?? field.type !== 'password'"

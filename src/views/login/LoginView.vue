@@ -2,7 +2,7 @@
 import { computed, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
-import { CommonForm, type CommonFormField } from '@/components/common-form'
+import { CommonForm, type CommonFormField } from '@/components/commonForm'
 import { useAuthStore } from '@/stores/auth'
 import type { LoginRequest } from '@/types/auth'
 

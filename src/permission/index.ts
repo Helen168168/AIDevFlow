@@ -9,11 +9,15 @@ router.beforeEach(async (to) => {
   const permissionStore = usePermissionStore()
 
   if (!authStore.isAuthenticated) {
-    if (whiteList.includes(to.path)) return true
+    if (whiteList.includes(to.path)) {
+      return true
+    }
     return { name: 'login', query: { redirect: to.fullPath } }
   }
 
-  if (to.path === '/login') return '/'
+  if (to.path === '/login') {
+    return '/'
+  }
 
   if (!permissionStore.loaded) {
     try {
@@ -23,7 +27,9 @@ router.beforeEach(async (to) => {
         authStore.permissions,
       )
 
-      if (to.path === '/') return routes[0]?.path ?? { name: 'not-found' }
+      if (to.path === '/') {
+        return routes[0]?.path ?? { name: 'not-found' }
+      }
       return { path: to.fullPath, replace: true }
     } catch {
       permissionStore.resetRoutes()
@@ -32,7 +38,9 @@ router.beforeEach(async (to) => {
     }
   }
 
-  if (to.path === '/') return permissionStore.accessRoutes[0]?.path ?? { name: 'not-found' }
+  if (to.path === '/') {
+    return permissionStore.accessRoutes[0]?.path ?? { name: 'not-found' }
+  }
   return true
 })
 

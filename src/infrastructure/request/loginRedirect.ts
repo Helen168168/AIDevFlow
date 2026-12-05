@@ -13,7 +13,9 @@ export function setLoginRedirectHandler(handler: LoginRedirectHandler): void {
 /** 清除失效 Token，并跳转登录页，同时保留用户当前访问地址。 */
 export async function redirectToLogin(): Promise<void> {
   removeToken()
-  if (window.location.pathname === '/login') return
+  if (window.location.pathname === '/login') {
+    return
+  }
 
   const currentPath = `${window.location.pathname}${window.location.search}`
   await loginRedirectHandler?.(currentPath)

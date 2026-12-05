@@ -11,7 +11,7 @@ import type {
 
 defineOptions({ name: 'CommonTable' })
 
-const props = withDefaults(
+withDefaults(
   defineProps<{
     data: CommonTableRow[]
     columns: CommonTableColumn[]
@@ -32,6 +32,8 @@ const props = withDefaults(
     border: false,
     stripe: true,
     size: 'default',
+    height: undefined,
+    maxHeight: undefined,
     emptyText: '暂无数据',
     highlightCurrentRow: false,
     pagination: undefined,

@@ -7,7 +7,7 @@ import {
   type CommonTableColumn,
   type CommonTablePagination,
   type CommonTableRow,
-} from '@/components/common-table'
+} from '@/components/commonTable'
 import { useAuthStore } from '@/stores/auth'
 import { usePermissionStore } from '@/stores/permission'
 
@@ -27,9 +27,27 @@ const columns: CommonTableColumn[] = [
 ]
 
 const tableData: CommonTableRow[] = [
-  { id: 1, title: 'AI 工具提升内容生产效率', platform: '微信公众号', status: '已发布', updatedAt: '2026-12-05 10:30' },
-  { id: 2, title: '一人公司内容增长实践', platform: '小红书', status: '草稿', updatedAt: '2026-12-04 18:20' },
-  { id: 3, title: '垂直 SaaS 机会观察', platform: '知识星球', status: '审核中', updatedAt: '2026-12-03 14:15' },
+  {
+    id: 1,
+    title: 'AI 工具提升内容生产效率',
+    platform: '微信公众号',
+    status: '已发布',
+    updatedAt: '2026-12-05 10:30',
+  },
+  {
+    id: 2,
+    title: '一人公司内容增长实践',
+    platform: '小红书',
+    status: '草稿',
+    updatedAt: '2026-12-04 18:20',
+  },
+  {
+    id: 3,
+    title: '垂直 SaaS 机会观察',
+    platform: '知识星球',
+    status: '审核中',
+    updatedAt: '2026-12-03 14:15',
+  },
 ]
 
 const pagination = reactive<CommonTablePagination>({
