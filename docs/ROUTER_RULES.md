@@ -43,7 +43,9 @@ GET auth/routes
   {
     "path": "/business-a",
     "name": "business-a",
+
     "component": "businessA/dashboardView",
+
     "title": "内容增长工作台"
   }
 ]
@@ -59,8 +61,10 @@ GET auth/routes
 组件对应关系：
 
 ```text
+
 后端返回：businessA/dashboardView
 实际文件：src/views/businessA/dashboardView.vue
+
 ```
 
 `component` 不要包含 `src/views/` 和 `.vue`。

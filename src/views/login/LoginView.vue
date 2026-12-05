@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import type { FormInstance, FormRules } from 'element-plus'
 import { computed, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
+import { CommonForm, type CommonFormField } from '@/components/commonForm'
 import { useAuthStore } from '@/stores/auth'
 import type { LoginRequest } from '@/types/auth'
 
@@ -11,7 +11,11 @@ defineOptions({ name: 'LoginView' })
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
+
+// 控制按钮加载状态，防止用户连续重复提交。
+
 const formRef = ref<FormInstance>()
+
 const submitting = ref(false)
 const errorMessage = ref('')
 const form = reactive<LoginRequest>({ username: '', password: '' })
@@ -23,10 +27,32 @@ const demoAccounts = [
 const redirectPath = computed(() =>
   typeof route.query.redirect === 'string' ? route.query.redirect : '/',
 )
+
+
+// 前端基础必填校验；账号密码是否正确仍由 Python 后端判断。
+const fields: CommonFormField[] = [
+  {
+    prop: 'username',
+    label: '用户名',
+    placeholder: '请输入用户名',
+    autocomplete: 'username',
+    rules: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
+  },
+  {
+    prop: 'password',
+    label: '密码',
+    type: 'password',
+    placeholder: '请输入密码',
+    autocomplete: 'current-password',
+    rules: [{ required: true, message: '请输入密码', trigger: 'blur' }],
+  },
+]
+
 const rules: FormRules<LoginRequest> = {
   username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
   password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
 }
+
 
 function selectAccount(account: LoginRequest): void {
   form.username = account.username
@@ -34,8 +60,11 @@ function selectAccount(account: LoginRequest): void {
 }
 
 async function submit(): Promise<void> {
+
+
   const valid = await formRef.value?.validate().catch(() => false)
   if (!valid) return
+
   submitting.value = true
   errorMessage.value = ''
   try {
@@ -67,6 +96,15 @@ async function submit(): Promise<void> {
         </button>
       </div>
       <ElAlert v-if="errorMessage" :title="errorMessage" type="error" show-icon :closable="false" />
+
+      <CommonForm
+        v-model="form"
+        :fields="fields"
+        :loading="submitting"
+        submit-text="登录"
+        @submit="submit"
+      />
+
       <ElForm
         ref="formRef"
         :model="form"
@@ -91,6 +129,7 @@ async function submit(): Promise<void> {
           >登录</ElButton
         >
       </ElForm>
+
     </section>
   </main>
 </template>
@@ -111,6 +150,39 @@ async function submit(): Promise<void> {
   border-radius: 20px;
   background: rgb(255 255 255 / 94%);
   box-shadow: 0 24px 70px rgb(40 63 95 / 14%);
+
+
+  &__header {
+    margin-bottom: 28px;
+
+    h1 {
+      margin: 8px 0;
+      font-size: 30px;
+    }
+
+    p:last-child {
+      margin: 0;
+      color: #64748b;
+    }
+  }
+
+  &__eyebrow {
+    margin: 0;
+    color: #2563eb;
+    font-size: 12px;
+    font-weight: 700;
+    letter-spacing: 0.14em;
+  }
+
+  .el-alert {
+    margin-bottom: 20px;
+  }
+
+  :deep(.common-form__actions .el-button) {
+    width: 100%;
+    margin-top: 8px;
+  }
+
 }
 .eyebrow {
   margin: 0;

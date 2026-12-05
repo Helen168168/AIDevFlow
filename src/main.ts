@@ -1,4 +1,4 @@
-import { createApp } from 'vue'
+import { createApp, type Component } from 'vue'
 import ElementPlus from 'element-plus'
 
 import App from './app.vue'
@@ -12,7 +12,8 @@ import 'element-plus/dist/index.css'
 import './styles/index.scss'
 
 // 创建 Vue 根应用与全局 Pinia 状态容器。
-const app = createApp(App)
+// ESLint Project Service 无法解析 Vue SFC 的生成类型，这里收窄为 Vue 根组件类型。
+const app = createApp(App as Component)
 
 // 插件注册顺序：Pinia 必须早于 Router，因为导航守卫会读取认证 Store。
 app.use(pinia)

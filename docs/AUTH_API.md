@@ -89,6 +89,7 @@ Authorization: Bearer <当前Token>
       "path": "/business-a",
       "name": "business-a",
       "component": "businessA/dashboardView",
+
       "title": "内容增长工作台",
       "icon": "DataAnalysis",
       "hidden": false

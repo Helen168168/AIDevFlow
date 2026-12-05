@@ -28,11 +28,15 @@ export async function refreshToken(
 
   try {
     refreshTask ??= (async () => {
-      if (!getToken()) throw new Error('缺少 Token')
+      if (!getToken()) {
+        throw new Error('缺少 Token')
+      }
 
       // 接口地址和请求方式由 api/common.ts 维护。
       const result = await refreshTokenApi()
-      if (!result.token) throw new Error('Token 刷新失败')
+      if (!result.token) {
+        throw new Error('Token 刷新失败')
+      }
 
       setToken(result.token)
     })().finally(() => {
@@ -43,7 +47,9 @@ export async function refreshToken(
 
     // 通过 getToken 取得刚更新的 Token，再重放原请求。
     const newToken = getToken()
-    if (!newToken) throw new Error('Token 更新失败')
+    if (!newToken) {
+      throw new Error('Token 更新失败')
+    }
 
     config.headers.Authorization = `Bearer ${newToken}`
     return service(config)

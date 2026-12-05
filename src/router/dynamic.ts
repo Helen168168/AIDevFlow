@@ -11,7 +11,9 @@ function loadView(component: string): RouteRecordRaw['component'] {
   const normalized = component.replace(/^\/+|\.vue$/g, '')
   const loader = viewModules[`../views/${normalized}.vue`]
 
-  if (!loader) throw new Error(`后端路由组件不存在: ${component}`)
+  if (!loader) {
+    throw new Error(`后端路由组件不存在: ${component}`)
+  }
   return loader as RouteRecordRaw['component']
 }
 
@@ -42,7 +44,9 @@ export function transformBackendRoutes(routes: BackendRoute[]): RouteRecordRaw[]
 }
 
 function hasAny(source: string[], targets: unknown): boolean {
-  if (!Array.isArray(targets)) return false
+  if (!Array.isArray(targets)) {
+    return false
+  }
   return targets.some((item) => typeof item === 'string' && source.includes(item))
 }
 
@@ -55,13 +59,16 @@ export function filterDynamicRoutes(
   return routes.reduce<RouteRecordRaw[]>((result, route) => {
     const routeRoles = route.meta?.roles
     const routePermissions = route.meta?.permissions
-    const allowed = routePermissions
-      ? permissions.includes('*:*:*') || hasAny(permissions, routePermissions)
-      : routeRoles
-        ? roles.includes('admin') || hasAny(roles, routeRoles)
-        : true
+    let allowed = true
+    if (routePermissions) {
+      allowed = permissions.includes('*:*:*') || hasAny(permissions, routePermissions)
+    } else if (routeRoles) {
+      allowed = roles.includes('admin') || hasAny(roles, routeRoles)
+    }
 
-    if (!allowed) return result
+    if (!allowed) {
+      return result
+    }
 
     const copy = { ...route }
     if (route.children) {

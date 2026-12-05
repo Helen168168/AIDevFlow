@@ -22,7 +22,7 @@ service.interceptors.request.use((config) => {
 // 响应拦截器：统一解析后端的 code、msg、data，业务代码最终只拿到 data。
 service.interceptors.response.use(
   async (response) => {
-    const { code, msg, data } = response.data
+    const { code, msg, data } = response.data as ApiResponse<unknown>
     const config = response.config as RetryRequestConfig
     if (code === 200) {
       // 保留 AxiosResponse 外壳以符合 Axios 类型，request() 最后再取出这里的 data。
@@ -37,17 +37,26 @@ service.interceptors.response.use(
       return refreshToken(config, service)
     }
 
-    if (code === 404) ElMessage.error(msg || '请求的资源不存在')
-    else if (code === 500) ElMessage.error(msg || '服务器异常')
-    else ElMessage.warning(msg || '请求处理失败')
+    if (code === 404) {
+      ElMessage.error(msg ?? '请求的资源不存在')
+    } else if (code === 500) {
+      ElMessage.error(msg ?? '服务器异常')
+    } else {
+      ElMessage.warning(msg ?? '请求处理失败')
+    }
 
-    return Promise.reject(new Error(msg || '请求处理失败'))
+    return Promise.reject(new Error(msg ?? '请求处理失败'))
   },
   async (error: unknown) => {
-    if (!axios.isAxiosError(error)) return Promise.reject(error)
+    if (!axios.isAxiosError(error)) {
+      return Promise.reject(error)
+    }
     let message = '请求失败，请稍后重试'
-    if (error.code === 'ECONNABORTED') message = '系统接口请求超时'
-    else if (error.message === 'Network Error') message = '后端接口连接异常'
+    if (error.code === 'ECONNABORTED') {
+      message = '系统接口请求超时'
+    } else if (error.message === 'Network Error') {
+      message = '后端接口连接异常'
+    }
     ElMessage.error(message)
     return Promise.reject(error)
   },
