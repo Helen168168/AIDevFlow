@@ -13,9 +13,6 @@ const router = useRouter()
 const authStore = useAuthStore()
 
 // 控制按钮加载状态，防止用户连续重复提交。
-
-const formRef = ref<FormInstance>()
-
 const submitting = ref(false)
 const errorMessage = ref('')
 const form = reactive<LoginRequest>({ username: '', password: '' })
@@ -27,8 +24,6 @@ const demoAccounts = [
 const redirectPath = computed(() =>
   typeof route.query.redirect === 'string' ? route.query.redirect : '/',
 )
-
-
 // 前端基础必填校验；账号密码是否正确仍由 Python 后端判断。
 const fields: CommonFormField[] = [
   {
@@ -48,23 +43,12 @@ const fields: CommonFormField[] = [
   },
 ]
 
-const rules: FormRules<LoginRequest> = {
-  username: [{ required: true, message: '请输入用户名', trigger: 'blur' }],
-  password: [{ required: true, message: '请输入密码', trigger: 'blur' }],
-}
-
-
 function selectAccount(account: LoginRequest): void {
   form.username = account.username
   form.password = account.password
 }
 
 async function submit(): Promise<void> {
-
-
-  const valid = await formRef.value?.validate().catch(() => false)
-  if (!valid) return
-
   submitting.value = true
   errorMessage.value = ''
   try {
@@ -104,32 +88,6 @@ async function submit(): Promise<void> {
         submit-text="登录"
         @submit="submit"
       />
-
-      <ElForm
-        ref="formRef"
-        :model="form"
-        :rules="rules"
-        label-position="top"
-        @submit.prevent="submit"
-      >
-        <ElFormItem label="用户名" prop="username">
-          <ElInput v-model="form.username" size="large" autocomplete="username" />
-        </ElFormItem>
-        <ElFormItem label="密码" prop="password">
-          <ElInput
-            v-model="form.password"
-            size="large"
-            type="password"
-            show-password
-            autocomplete="current-password"
-            @keyup.enter="submit"
-          />
-        </ElFormItem>
-        <ElButton class="submit" type="primary" size="large" :loading="submitting" @click="submit"
-          >登录</ElButton
-        >
-      </ElForm>
-
     </section>
   </main>
 </template>
@@ -150,7 +108,6 @@ async function submit(): Promise<void> {
   border-radius: 20px;
   background: rgb(255 255 255 / 94%);
   box-shadow: 0 24px 70px rgb(40 63 95 / 14%);
-
 
   &__header {
     margin-bottom: 28px;
@@ -182,7 +139,6 @@ async function submit(): Promise<void> {
     width: 100%;
     margin-top: 8px;
   }
-
 }
 .eyebrow {
   margin: 0;
@@ -229,9 +185,6 @@ h1 {
 }
 .el-alert {
   margin-bottom: 18px;
-}
-.submit {
-  width: 100%;
 }
 @media (max-width: 520px) {
   .login-card {

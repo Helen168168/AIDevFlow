@@ -4,7 +4,7 @@ import { onMounted, ref } from 'vue'
 import { useRouter } from 'vue-router'
 
 import { getRouteRoleConfigs, saveRouteRoleConfigs } from '@/api/routeConfig'
-import AppShell from '@/components/appShell/appShell.vue'
+import AppShell from '@/components/appShell/AppShell.vue'
 import { usePermissionStore } from '@/stores/permission'
 import type { RouteRoleConfig } from '@/types/demo'
 
@@ -56,8 +56,7 @@ onMounted(loadData)
       <article v-for="item in configs" :key="item.key" class="config-card">
         <div>
           <h2>{{ item.title }}</h2>
-          <code>{{ item.path }}</code
-          ><small>{{ item.component }}</small>
+          <code>{{ item.path }}</code><small>{{ item.component }}</small>
         </div>
         <ElCheckboxGroup v-model="item.roles"
           ><ElCheckbox v-for="role in roles" :key="role.value" :value="role.value">{{

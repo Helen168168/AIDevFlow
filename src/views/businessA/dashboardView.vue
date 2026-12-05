@@ -1,9 +1,9 @@
 <script setup lang="ts">
-import AppShell from '@/components/appShell/appShell.vue'
+import AppShell from '@/components/appShell/AppShell.vue'
 import { useAuthStore } from '@/stores/auth'
 import { usePermissionStore } from '@/stores/permission'
 
-defineOptions({ name: 'BusinessAView' })
+defineOptions({ name: 'DashboardView' })
 
 const authStore = useAuthStore()
 const permissionStore = usePermissionStore()
