@@ -1,0 +1,67 @@
+name: CI
+
+# 触发机制
+on:
+  push:
+    branches:
+      - main
+      - develop
+
+  pull_request:
+    branches:
+      - main
+      - develop
+
+  # 支持手动触发
+  workflow_dispatch:
+
+# 最小权限
+permissions:
+  contents: read
+
+# 工作任务
+jobs:
+  quality-check:
+    name: 工程质量检查与构建
+
+    # 运行环境
+    runs-on: ubuntu-latest
+
+    timeout-minutes: 15
+
+    # CI 环境不需要初始化本地 Git Hooks
+    env:
+      HUSKY: 0
+
+    steps:
+      # 1. 拉取项目代码
+      - name: Checkout
+        uses: actions/checkout@v6
+
+      # 2. 安装 pnpm
+      - name: Setup pnpm
+        uses: pnpm/action-setup@v6
+
+      # 3. 初始化 Node.js 环境
+      - name: Setup Node.js
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: 'pnpm'
+
+      # 4. 安装项目依赖
+      - name: Install dependencies
+        run: pnpm install --frozen-lockfile
+
+      # 5. 工程质量检查及构建
+      - name: Quality check and build
+        run: pnpm check:all
+
+      # 6. 保存构建产物
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v7
+        with:
+          name: frontend-dist
+          path: dist/
+          retention-days: 7
+          if-no-files-found: error

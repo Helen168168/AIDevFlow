@@ -15,7 +15,8 @@
     "type:check": "vue-tsc --noEmit",
     "check": "pnpm lint && pnpm format:check && pnpm type:check",
     "check:fix": "pnpm lint:fix && pnpm format && pnpm check",
-    "check:all": "pnpm check && pnpm build"
+    "check:all": "pnpm check && pnpm build",
+    "prepare": "husky"
   },
   "dependencies": {
     "axios": "^1.7.0",
@@ -25,6 +26,8 @@
     "vue-router": "^4.5.0"
   },
   "devDependencies": {
+    "@commitlint/cli": "^21.3.0",
+    "@commitlint/config-conventional": "^21.3.0",
     "@eslint/js": "^9.0.0",
     "@types/node": "^24.0.0",
     "@vitejs/plugin-vue": "^6.0.0",
@@ -34,6 +37,7 @@
     "eslint-plugin-check-file": "^3.3.2",
     "eslint-plugin-security": "^4.2.1",
     "eslint-plugin-vue": "^10.0.0",
+    "husky": "^9.1.7",
     "jsdom": "^27.0.0",
     "prettier": "^3.0.0",
     "sass": "^1.80.0",

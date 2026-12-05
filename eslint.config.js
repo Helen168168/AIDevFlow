@@ -10,7 +10,6 @@ import javascript from './configs/eslint/javascript.js'
 import typescript from './configs/eslint/typescript.js'
 import vue from './configs/eslint/vue.js'
 
-
 export default tseslint.config(
   // ==========================================
   // 1. 忽略目录
