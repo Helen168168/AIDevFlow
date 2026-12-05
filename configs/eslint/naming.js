@@ -13,24 +13,25 @@ export default [
       '@typescript-eslint/naming-convention': [
         'error',
 
-        // 普通变量：userName
+        // 解构外部数据：保留原始字段名称
         {
           selector: 'variable',
-          format: ['camelCase'],
+          modifiers: ['destructured'],
+          format: null,
         },
 
-        // const 变量：userName、MAX_COUNT
+        // const 常量：userName、MAX_RETRY_COUNT
+        // 放在普通变量之前，避免规则被提前匹配
         {
           selector: 'variable',
           modifiers: ['const'],
           format: ['camelCase', 'UPPER_CASE'],
         },
 
-        // 解构外部数据时允许保留原字段名称
+        // 普通变量：userName
         {
           selector: 'variable',
-          modifiers: ['destructured'],
-          format: null,
+          format: ['camelCase'],
         },
 
         // 函数：getUserInfo
@@ -70,7 +71,7 @@ export default [
           format: ['PascalCase'],
         },
 
-        // 枚举成员：Active、Disabled
+        // 枚举成员：Active、DISABLED
         {
           selector: 'enumMember',
           format: ['PascalCase', 'UPPER_CASE'],
@@ -82,18 +83,19 @@ export default [
           format: ['PascalCase'],
         },
 
+        // 静态只读属性：MAX_COUNT
+        // 放在普通类属性之前
+        {
+          selector: 'classProperty',
+          modifiers: ['static', 'readonly'],
+          format: ['camelCase', 'UPPER_CASE'],
+        },
+
         // 类属性：userName
         {
           selector: 'classProperty',
           format: ['camelCase'],
           leadingUnderscore: 'allow',
-        },
-
-        // 静态只读属性：MAX_COUNT
-        {
-          selector: 'classProperty',
-          modifiers: ['static', 'readonly'],
-          format: ['camelCase', 'UPPER_CASE'],
         },
 
         // 类方法：getUserInfo
@@ -123,7 +125,7 @@ export default [
         },
       ],
 
-      // 组件定义：CommonForm
+      // 组件定义：CommonForm、DashboardView
       'vue/component-definition-name-casing': ['error', 'PascalCase'],
 
       // 模板组件：<CommonForm />
@@ -135,8 +137,15 @@ export default [
         },
       ],
 
-      // 组件名称与文件名称一致
-      'vue/match-component-file-name': 'error',
+      // 组件名称与文件名称匹配
+      // 允许文件与组件名称仅存在大小写差异
+      'vue/match-component-file-name': [
+        'error',
+        {
+          extensions: ['vue'],
+          shouldMatchCase: false,
+        },
+      ],
 
       // Props 定义：showReset
       'vue/prop-name-casing': ['error', 'camelCase'],
@@ -165,39 +174,50 @@ export default [
     },
 
     rules: {
-      // 文件命名规范
+      // ==========================================
+      // 文件命名
+      // ==========================================
+
       'check-file/filename-naming-convention': [
         'error',
         {
           // 公共组件：大驼峰
-          'src/components/**/*.vue': 'PASCAL_CASE',
+          // CommonForm.vue
+          'src/components/common*/**/*.vue': 'PASCAL_CASE',
 
-          // 业务页面组件：大驼峰，并与组件名称保持一致
+          // 业务组件：小驼峰
+          // articleCard.vue
+          'src/components/business/**/*.vue': 'CAMEL_CASE',
+
+          // 应用级组件：小驼峰
+          // appShell.vue
+          'src/components/appShell/**/*.vue': 'CAMEL_CASE',
+
+          // 业务页面：大驼峰
+          // DashboardView.vue
           'src/views/**/*.vue': 'PASCAL_CASE',
 
-          // 普通代码文件：小驼峰
-          'src/**/*.{js,jsx,ts,tsx}': 'CAMEL_CASE',
+          // 根应用组件：App.vue
+          'src/*.vue': 'PASCAL_CASE',
 
-          // 样式文件：小驼峰
-          'src/**/*.{css,scss,sass,less}': 'CAMEL_CASE',
+          // JS、TS 文件：小驼峰
+          // requestClient.ts
+          'src/**/*.{js,jsx,ts,tsx}': 'CAMEL_CASE',
         },
         {
           ignoreMiddleExtensions: true,
         },
       ],
 
-      // 所有目录：小驼峰
+      // ==========================================
+      // 目录命名
+      // ==========================================
+
+      // 所有目录统一使用小驼峰
       'check-file/folder-naming-convention': [
         'error',
         {
           'src/**/': 'CAMEL_CASE',
-        },
-      ],
-      'vue/match-component-file-name': [
-        'error',
-        {
-          extensions: ['vue'],
-          shouldMatchCase: false,
         },
       ],
     },
@@ -218,7 +238,7 @@ export default [
         'error',
         {
           // useAudioPlayer.ts
-          'src/**/composables/**/*.{ts,js}': 'use[A-Z]*',
+          'src/**/composables/**/*.{ts,js}': 'REGEX:^use[A-Z][a-zA-Z0-9]*$',
         },
         {
           ignoreMiddleExtensions: true,
@@ -243,6 +263,9 @@ export default [
     processor: 'check-file/eslint-processor-check-file',
 
     rules: {
+      // 样式文件使用短横线命名
+      // common-form.scss
+      // login-page.scss
       'check-file/filename-naming-convention': [
         'error',
         {
@@ -250,13 +273,6 @@ export default [
         },
         {
           ignoreMiddleExtensions: true,
-        },
-      ],
-
-      'check-file/folder-naming-convention': [
-        'error',
-        {
-          'src/**/': 'KEBAB_CASE',
         },
       ],
     },
