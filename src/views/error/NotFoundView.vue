@@ -3,15 +3,15 @@ defineOptions({ name: 'NotFoundView' })
 </script>
 
 <template>
-  <main class="not-found">
+  <main class="error-page">
     <h1>404</h1>
-    <p>页面不存在或你没有访问权限。</p>
+    <p>页面不存在。</p>
     <RouterLink to="/">返回首页</RouterLink>
   </main>
 </template>
 
 <style scoped lang="scss">
-.not-found {
+.error-page {
   min-height: 100vh;
   display: grid;
   place-content: center;
