@@ -14,7 +14,6 @@ const diagramStyles = `
   .box-title{font:700 12px Inter,'Microsoft YaHei',sans-serif;fill:#18314f}
   .box-copy{font:500 12px Inter,'Microsoft YaHei',sans-serif;fill:#526b88}
   .num{font:800 12px Inter,sans-serif;fill:#fff}
-  .icon{display:none}
   .tiny{font:600 12px Inter,'Microsoft YaHei',sans-serif;fill:#526b88}
   .principle{font:700 12px Inter,'Microsoft YaHei',sans-serif;fill:#18314f}
 `
@@ -243,7 +242,6 @@ const downloadPng = () => {
             />
             <circle cx="56" cy="150" r="17" fill="#4b97e8" />
             <text x="56" y="157" text-anchor="middle" class="num">1</text>
-            <text x="88" y="154" class="icon" fill="#3787da">♟</text>
             <text x="150" y="154" class="layer-title">人工决策层</text>
             <text x="150" y="184" class="layer-copy">负责目标、边界与关键方案</text>
             <text x="150" y="207" class="layer-copy">最终验收与经验沉淀</text>
@@ -252,27 +250,22 @@ const downloadPng = () => {
           <g filter="url(#shadow)">
             <g>
               <rect x="315" y="150" width="140" height="52" rx="10" fill="white" stroke="#63a9ef" />
-              <text x="340" y="182" class="icon" fill="#2587dd">◎</text>
               <text x="371" y="182" class="box-title">需求定义</text>
             </g>
             <g>
               <rect x="475" y="150" width="140" height="52" rx="10" fill="white" stroke="#63a9ef" />
-              <text x="500" y="182" class="icon" fill="#2587dd">▣</text>
               <text x="531" y="182" class="box-title">UI / 原型确认</text>
             </g>
             <g>
               <rect x="635" y="150" width="140" height="52" rx="10" fill="white" stroke="#63a9ef" />
-              <text x="660" y="182" class="icon" fill="#2587dd">≋</text>
               <text x="691" y="182" class="box-title">架构决策</text>
             </g>
             <g>
               <rect x="795" y="150" width="140" height="52" rx="10" fill="white" stroke="#63a9ef" />
-              <text x="820" y="182" class="icon" fill="#2587dd">☑</text>
               <text x="851" y="182" class="box-title">功能验收</text>
             </g>
             <g>
               <rect x="955" y="150" width="140" height="52" rx="10" fill="white" stroke="#63a9ef" />
-              <text x="980" y="182" class="icon" fill="#2587dd">□</text>
               <text x="1011" y="182" class="box-title">经验复盘</text>
             </g>
           </g>
@@ -295,7 +288,6 @@ const downloadPng = () => {
             />
             <circle cx="56" cy="291" r="17" fill="#42ad89" />
             <text x="56" y="298" text-anchor="middle" class="num">2</text>
-            <text x="88" y="296" class="icon" fill="#1d9d75">▣</text>
             <text x="150" y="296" class="layer-title">AI 协作层</text>
             <text x="150" y="326" class="layer-copy">按需加载上下文，</text>
             <text x="150" y="349" class="layer-copy">减少 Token 消耗</text>
@@ -304,34 +296,26 @@ const downloadPng = () => {
           <g>
             <g>
               <rect x="292" y="290" width="115" height="65" rx="10" fill="white" stroke="#41ad89" />
-              <text x="350" y="315" text-anchor="middle" class="icon" fill="#169667">▤</text>
               <text x="350" y="327" text-anchor="middle" class="box-title">AGENTS.md</text>
             </g>
             <g>
               <rect x="425" y="290" width="115" height="65" rx="10" fill="white" stroke="#41ad89" />
-              <text x="482" y="315" text-anchor="middle" class="icon" fill="#169667">◉</text>
               <text x="482" y="327" text-anchor="middle" class="box-title">上下文管理</text>
             </g>
             <g>
               <rect x="558" y="290" width="115" height="65" rx="10" fill="white" stroke="#41ad89" />
-              <text x="615" y="315" text-anchor="middle" class="icon" fill="#169667">□</text>
               <text x="615" y="327" text-anchor="middle" class="box-title">开发规范</text>
             </g>
             <g>
               <rect x="691" y="290" width="115" height="65" rx="10" fill="white" stroke="#41ad89" />
-              <text x="748" y="315" text-anchor="middle" class="icon" fill="#169667">⌁</text>
               <text x="748" y="327" text-anchor="middle" class="box-title">需求分析</text>
             </g>
             <g>
               <rect x="824" y="290" width="115" height="65" rx="10" fill="white" stroke="#41ad89" />
-              <text x="881" y="315" text-anchor="middle" class="icon" fill="#169667">
-                &lt;/&gt;
-              </text>
               <text x="881" y="327" text-anchor="middle" class="box-title">AI 研发</text>
             </g>
             <g>
               <rect x="957" y="290" width="135" height="65" rx="10" fill="white" stroke="#41ad89" />
-              <text x="1024" y="315" text-anchor="middle" class="icon" fill="#169667">≋</text>
               <text x="1024" y="327" text-anchor="middle" class="box-title">Token 分析</text>
             </g>
           </g>
@@ -361,7 +345,6 @@ const downloadPng = () => {
             />
             <circle cx="56" cy="448" r="17" fill="#4b97e8" />
             <text x="56" y="455" text-anchor="middle" class="num">3</text>
-            <text x="88" y="453" class="icon" fill="#2587dd">≋</text>
             <text x="150" y="453" class="layer-title" data-max-width="230">前端系统核心架构</text>
           </g>
           <g>
@@ -446,7 +429,6 @@ const downloadPng = () => {
             <path d="M20 10L143 22L134 111L8 94Z" fill="#397bb8" />
             <path d="M31 20L132 31L125 94L20 81Z" fill="#eaf5ff" />
             <text x="76" y="55" text-anchor="middle" class="box-title">AIDevFlow</text>
-            <text x="76" y="82" text-anchor="middle" class="icon" fill="#2d75b8">&lt;/&gt;</text>
             <path d="M-4 103L145 116L174 135L22 126Z" fill="#75b5e9" />
             <path d="M22 126H174L145 139H-4Z" fill="#4a97d7" />
           </g>
@@ -469,7 +451,6 @@ const downloadPng = () => {
             />
             <circle cx="56" cy="703" r="17" fill="#42ad89" />
             <text x="56" y="710" text-anchor="middle" class="num">4</text>
-            <text x="88" y="708" class="icon" fill="#2587dd">⚙</text>
             <text x="150" y="708" class="layer-title" data-max-width="180">
               工程自动化与质量检查
             </text>
@@ -479,32 +460,26 @@ const downloadPng = () => {
           <g>
             <g>
               <rect x="320" y="695" width="100" height="65" rx="10" fill="white" stroke="#70aef0" />
-              <text x="370" y="720" text-anchor="middle" class="icon" fill="#297ed3">☷</text>
               <text x="370" y="732" text-anchor="middle" class="box-title">ESLint</text>
             </g>
             <g>
               <rect x="430" y="695" width="100" height="65" rx="10" fill="white" stroke="#70aef0" />
-              <text x="480" y="720" text-anchor="middle" class="icon" fill="#764fc6">✦</text>
               <text x="480" y="732" text-anchor="middle" class="box-title">Prettier</text>
             </g>
             <g>
               <rect x="540" y="695" width="120" height="65" rx="10" fill="white" stroke="#70aef0" />
-              <text x="600" y="720" text-anchor="middle" class="icon" fill="#297ed3">TS</text>
               <text x="600" y="732" text-anchor="middle" class="box-title">TypeScript</text>
             </g>
             <g>
               <rect x="670" y="695" width="100" height="65" rx="10" fill="white" stroke="#70aef0" />
-              <text x="720" y="720" text-anchor="middle" class="icon" fill="#297ed3">&gt;_</text>
               <text x="720" y="732" text-anchor="middle" class="box-title">pnpm</text>
             </g>
             <g>
               <rect x="780" y="695" width="100" height="65" rx="10" fill="white" stroke="#70aef0" />
-              <text x="830" y="720" text-anchor="middle" class="icon" fill="#297ed3">⌂</text>
               <text x="830" y="732" text-anchor="middle" class="box-title">Build</text>
             </g>
             <g>
               <rect x="890" y="695" width="125" height="65" rx="10" fill="white" stroke="#70aef0" />
-              <text x="952" y="720" text-anchor="middle" class="icon" fill="#297ed3">♙</text>
               <text x="952" y="732" text-anchor="middle" class="box-title">命名规范</text>
             </g>
             <g>
@@ -517,7 +492,6 @@ const downloadPng = () => {
                 fill="#f3fcf6"
                 stroke="#48b778"
               />
-              <text x="1062" y="730" text-anchor="middle" class="icon" fill="#20a05d">♢</text>
               <text x="1062" y="741" text-anchor="middle" class="box-title">本地</text>
               <text x="1062" y="760" text-anchor="middle" class="box-title">质量门禁</text>
             </g>
@@ -545,33 +519,27 @@ const downloadPng = () => {
             />
             <circle cx="56" cy="879" r="17" fill="#42ad89" />
             <text x="56" y="886" text-anchor="middle" class="num">5</text>
-            <text x="88" y="884" class="icon" fill="#2587dd">☁</text>
             <text x="150" y="884" class="layer-title">远程持续集成（CI）</text>
           </g>
           <g>
             <g>
               <rect x="315" y="867" width="125" height="58" rx="10" fill="white" stroke="#70aef0" />
-              <text x="377" y="891" text-anchor="middle" class="icon" fill="#297ed3">⌘</text>
               <text x="377" y="900" text-anchor="middle" class="box-title">Commit / Push</text>
             </g>
             <g>
               <rect x="463" y="867" width="125" height="58" rx="10" fill="white" stroke="#70aef0" />
-              <text x="525" y="891" text-anchor="middle" class="icon" fill="#297ed3">◉</text>
               <text x="525" y="900" text-anchor="middle" class="box-title">GitHub Actions</text>
             </g>
             <g>
               <rect x="611" y="867" width="125" height="58" rx="10" fill="white" stroke="#70aef0" />
-              <text x="673" y="891" text-anchor="middle" class="icon" fill="#20a05d">♢</text>
               <text x="673" y="900" text-anchor="middle" class="box-title">远程质量检查</text>
             </g>
             <g>
               <rect x="759" y="867" width="125" height="58" rx="10" fill="white" stroke="#70aef0" />
-              <text x="821" y="891" text-anchor="middle" class="icon" fill="#297ed3">⚙</text>
               <text x="821" y="900" text-anchor="middle" class="box-title">自动化构建</text>
             </g>
             <g>
               <rect x="907" y="867" width="125" height="58" rx="10" fill="white" stroke="#70aef0" />
-              <text x="969" y="891" text-anchor="middle" class="icon" fill="#297ed3">◇</text>
               <text x="969" y="900" text-anchor="middle" class="box-title">Artifacts 归档</text>
             </g>
           </g>
@@ -593,7 +561,6 @@ const downloadPng = () => {
             filter="url(#shadow)"
           />
           <path d="M1135 138Q1135 120 1153 120H1357Q1375 120 1375 138V190H1135Z" fill="#2d77bd" />
-          <text x="1167" y="165" class="icon" fill="white">⟳</text>
           <text x="1255" y="165" class="layer-title" fill="white">协作闭环</text>
           <g>
             <g>
@@ -606,7 +573,6 @@ const downloadPng = () => {
                 fill="#f8fbff"
                 stroke="#5ca4e9"
               />
-              <text x="1255" y="251" text-anchor="middle" class="icon" fill="#2587dd">▤</text>
               <text x="1255" y="266" text-anchor="middle" class="box-title">人工提出需求</text>
             </g>
             <g>
@@ -619,9 +585,6 @@ const downloadPng = () => {
                 fill="#f8fbff"
                 stroke="#5ca4e9"
               />
-              <text x="1255" y="378" text-anchor="middle" class="icon" fill="#159565">
-                &lt;/&gt;
-              </text>
               <text x="1255" y="393" text-anchor="middle" class="box-title">AI 设计与开发</text>
             </g>
             <g>
@@ -634,7 +597,6 @@ const downloadPng = () => {
                 fill="#f8fbff"
                 stroke="#5ca4e9"
               />
-              <text x="1255" y="505" text-anchor="middle" class="icon" fill="#159565">♢</text>
               <text x="1255" y="520" text-anchor="middle" class="box-title">自动化验证</text>
             </g>
             <g>
@@ -647,7 +609,6 @@ const downloadPng = () => {
                 fill="#f8fbff"
                 stroke="#5ca4e9"
               />
-              <text x="1255" y="632" text-anchor="middle" class="icon" fill="#2587dd">♙</text>
               <text x="1255" y="647" text-anchor="middle" class="box-title">人工验收</text>
             </g>
             <g>
@@ -660,7 +621,6 @@ const downloadPng = () => {
                 fill="#f8fbff"
                 stroke="#5ca4e9"
               />
-              <text x="1255" y="759" text-anchor="middle" class="icon" fill="#2587dd">●</text>
               <text x="1255" y="774" text-anchor="middle" class="box-title">知识沉淀</text>
             </g>
           </g>
@@ -673,27 +633,21 @@ const downloadPng = () => {
           <path d="M1353 770H1362V262H1353" fill="none" stroke="#25b66b" stroke-width="1.5" />
 
           <rect x="24" y="970" width="1351" height="50" rx="12" fill="white" stroke="#8cc3fa" />
-          <text x="52" y="1002" class="icon" fill="#2587dd">⚑</text>
           <text x="120" y="1002" class="layer-title">核心原则</text>
           <path d="M210 982V1009" stroke="#8cc3fa" />
           <g>
-            <text x="252" y="1001" class="icon" fill="#2587dd">♙</text>
             <text x="326" y="1002" class="principle" text-anchor="middle">人工负责决策</text>
           </g>
           <g>
-            <text x="475" y="1001" class="icon" fill="#2587dd">▣</text>
             <text x="559" y="1002" class="principle" text-anchor="middle">AI 负责智能任务</text>
           </g>
           <g>
-            <text x="720" y="1001" class="icon" fill="#2587dd">⚙</text>
             <text x="792" y="1002" class="principle" text-anchor="middle">工具负责确定性检查</text>
           </g>
           <g>
-            <text x="1005" y="1001" class="icon" fill="#2587dd">≋</text>
             <text x="1025" y="1002" class="principle" text-anchor="middle">真实业务驱动演进</text>
           </g>
           <g>
-            <text x="1248" y="1001" class="icon" fill="#21a760">♥</text>
             <text x="1258" y="1002" class="principle" text-anchor="middle">先实践再沉淀</text>
           </g>
         </svg>
@@ -840,9 +794,6 @@ const downloadPng = () => {
     800 12px Inter,
     sans-serif;
   fill: #fff;
-}
-.architecture-board .icon {
-  display: none;
 }
 .architecture-board .tiny {
   font:

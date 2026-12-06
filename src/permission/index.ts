@@ -52,7 +52,7 @@ router.beforeEach(async (to) => {
 })
 
 router.afterEach((to) => {
-  document.title = to.meta.title ? `${String(to.meta.title)} - AI 内容增长系统` : 'AI 内容增长系统'
+  document.title = to.meta.title ? `${String(to.meta.title)} - AI + 人协同框架` : 'AI + 人协同框架'
 })
 
 router.onError((error) => {

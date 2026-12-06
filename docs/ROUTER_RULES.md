@@ -46,7 +46,7 @@ GET auth/routes
 
     "component": "businessA/dashboardView",
 
-    "title": "内容增长工作台"
+    "title": "AI + 人协同框架"
   }
 ]
 ```

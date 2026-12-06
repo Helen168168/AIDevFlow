@@ -48,7 +48,7 @@ async function logout(): Promise<void> {
     <aside class="app-sidebar">
       <RouterLink class="brand" to="/">
         <span class="brand__mark">AI</span>
-        <span><strong>增长控制台</strong><small>权限验证环境</small></span>
+        <span><strong>AI + 人协同框架</strong><small>权限验证环境</small></span>
       </RouterLink>
       <nav class="nav">
         <RouterLink
