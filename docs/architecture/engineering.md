@@ -6,17 +6,17 @@
 
 ## 工程化能力
 
-| 工具 | 职责 |
-|---|---|
-| pnpm | 依赖管理及脚本执行 |
-| ESLint | 代码质量及命名规范检查 |
-| Prettier | 代码格式化及格式检查 |
-| TypeScript / vue-tsc | 静态类型检查 |
-| Vite | 开发服务及项目构建 |
-| Git | 代码版本管理 |
-| Husky | Git Hooks 管理 |
-| Commitlint | Git 提交信息检查 |
-| GitHub Actions | 远程质量检查及持续集成 |
+| 工具                 | 职责                   |
+| -------------------- | ---------------------- |
+| pnpm                 | 依赖管理及脚本执行     |
+| ESLint               | 代码质量及命名规范检查 |
+| Prettier             | 代码格式化及格式检查   |
+| TypeScript / vue-tsc | 静态类型检查           |
+| Vite                 | 开发服务及项目构建     |
+| Git                  | 代码版本管理           |
+| Husky                | Git Hooks 管理         |
+| Commitlint           | Git 提交信息检查       |
+| GitHub Actions       | 远程质量检查及持续集成 |
 
 ## 本地质量门禁
 
@@ -39,4 +39,3 @@ Git Push / Pull Request → GitHub Actions → 安装依赖 → 质量检查 →
 - Git Hooks 及 CI 复用项目已有工程命令。
 - 常规开发按需进行局部检查，避免重复执行全量检查。
 - 不允许通过跳过检查或降低规则要求掩盖实际问题。
-

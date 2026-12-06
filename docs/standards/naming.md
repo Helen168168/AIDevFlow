@@ -2,31 +2,31 @@
 
 ## 文件及目录
 
-| 类型 | 命名方式 | 示例 |
-|---|---|---|
-| 公共组件 | PascalCase | CommonForm.vue |
-| 业务组件 | camelCase | articleCard.vue |
-| 业务页面 | camelCase | dashboardView.vue |
-| 应用级组件 | camelCase | appShell.vue |
-| 根应用组件 | PascalCase | App.vue |
-| JS / TS 文件 | camelCase | requestClient.ts |
-| Composable | use + PascalCase | useAudioPlayer.ts |
-| 样式文件 | kebab-case | common-form.scss |
-| 目录 | camelCase | tokenAnalytics |
+| 类型         | 命名方式         | 示例              |
+| ------------ | ---------------- | ----------------- |
+| 公共组件     | PascalCase       | CommonForm.vue    |
+| 业务组件     | camelCase        | articleCard.vue   |
+| 业务页面     | camelCase        | dashboardView.vue |
+| 应用级组件   | camelCase        | appShell.vue      |
+| 根应用组件   | PascalCase       | App.vue           |
+| JS / TS 文件 | camelCase        | requestClient.ts  |
+| Composable   | use + PascalCase | useAudioPlayer.ts |
+| 样式文件     | kebab-case       | common-form.scss  |
+| 目录         | camelCase        | tokenAnalytics    |
 
 ## TypeScript 命名
 
-| 类型 | 命名方式 | 示例 |
-|---|---|---|
-| 变量 | camelCase | userName |
-| 普通 const | camelCase | userInfo |
-| 固定常量 | UPPER_CASE | MAX_RETRY_COUNT |
-| 函数 | camelCase | getUserInfo |
-| 类 | PascalCase | RequestClient |
-| 接口 | PascalCase | UserInfo |
-| 类型 | PascalCase | FormField |
-| 枚举 | PascalCase | UserStatus |
-| 泛型 | PascalCase | TData |
+| 类型       | 命名方式   | 示例            |
+| ---------- | ---------- | --------------- |
+| 变量       | camelCase  | userName        |
+| 普通 const | camelCase  | userInfo        |
+| 固定常量   | UPPER_CASE | MAX_RETRY_COUNT |
+| 函数       | camelCase  | getUserInfo     |
+| 类         | PascalCase | RequestClient   |
+| 接口       | PascalCase | UserInfo        |
+| 类型       | PascalCase | FormField       |
+| 枚举       | PascalCase | UserStatus      |
+| 泛型       | PascalCase | TData           |
 
 ## Vue 命名
 
