@@ -2,16 +2,23 @@ import router from '@/router'
 import { useAuthStore } from '@/stores/auth'
 import { usePermissionStore } from '@/stores/permission'
 
-const whiteList = ['/login']
-
 router.beforeEach(async (to) => {
   const authStore = useAuthStore()
   const permissionStore = usePermissionStore()
 
-  if (!authStore.isAuthenticated) {
-    if (whiteList.includes(to.path)) {
-      return true
+  if (to.meta.public) {
+    if (authStore.isAuthenticated && !permissionStore.loaded) {
+      try {
+        await permissionStore.generateRoutes(router, authStore.roles, authStore.permissions)
+      } catch {
+        permissionStore.resetRoutes()
+        authStore.logout()
+      }
     }
+    return true
+  }
+
+  if (!authStore.isAuthenticated) {
     return { name: 'login', query: { redirect: to.fullPath } }
   }
 

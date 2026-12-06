@@ -6,8 +6,8 @@
     BlinkMacSystemFont,
     'Segoe UI',
     sans-serif;
-  color: #1f2937;
-  background: #f8fafc;
+  color: #f8fafc;
+  background: #07101d;
   font-synthesis: none;
   text-rendering: optimizeLegibility;
 }
@@ -21,4 +21,16 @@ body,
 #app {
   min-height: 100%;
   margin: 0;
+}
+
+button,
+input,
+textarea,
+select {
+  font: inherit;
+}
+
+::selection {
+  color: #07101d;
+  background: #67e8f9;
 }

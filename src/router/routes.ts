@@ -3,6 +3,23 @@ import type { RouteRecordRaw } from 'vue-router'
 /** 不依赖登录状态和权限的静态公共路由。 */
 export const constantRoutes: RouteRecordRaw[] = [
   {
+    path: '/',
+    redirect: '/architectures',
+    meta: { public: true },
+  },
+  {
+    path: '/architectures',
+    name: 'architecture-gallery',
+    component: () => import('@/views/architecture/architectureGalleryView.vue'),
+    meta: { public: true, title: '系统架构图集' },
+  },
+  {
+    path: '/token-analysis',
+    name: 'token-analysis',
+    component: () => import('@/views/tokenAnalysis/tokenAnalysisView.vue'),
+    meta: { title: 'Token 分析中心', requiresAuth: true },
+  },
+  {
     path: '/login',
     name: 'login',
     component: () => import('@/views/login/loginView.vue'),
