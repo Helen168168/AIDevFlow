@@ -18,7 +18,7 @@ const errorMessage = ref('')
 const form = reactive<LoginRequest>({ username: '', password: '' })
 const demoAccounts = [
   { username: 'admin', password: 'admin123', label: '管理员', access: '全部页面' },
-  { username: 'operator', password: 'operator123', label: '运营', access: '工作台、人员管理' },
+  { username: 'operator', password: 'operator123', label: '运营', access: '仅工作台' },
   { username: 'viewer', password: 'viewer123', label: '访客', access: '仅工作台' },
 ]
 const redirectPath = computed(() =>

@@ -4,33 +4,38 @@ declare module 'virtual:token-analysis-data' {
   const data: {
     generatedAt: string
     source: string
-    tasks: Array<{
-      id: number
-      name: string
-      type: string
+    importedCount: number
+    duplicateCount: number
+    calls: Array<{
+      id: string
+      providerCallId: string
+      projectId: string
+      projectName: string
+      taskId: string | null
+      taskName: string | null
+      memberId: string | null
+      memberName: string | null
       model: string
-      input: number
-      output: number
-      cache: number | null
-      duration: number
-      tools: number
-      rework: null
-      quality: '未知'
-      acceptance: '未知'
-      startedAt: string
+      inputTokens: number | null
+      outputTokens: number | null
+      cachedInputTokens: number | null
+      cacheIncludedInInput: boolean | null
+      strategy: 'full' | 'on-demand' | null
+      experimentId: string | null
+      retryOf: string | null
+      durationSeconds: number | null
+      createdAt: string
     }>
     files: Array<{
       name: string
       path: string
       type: string
-      tokens: null
+      tokens: number | null
       loaded: boolean
       reason: string
       reads: number
-      range: string
-      task: string
+      range: string | null
     }>
-    trend: Array<{ label: string; full: number; demand: number }>
   }
   export default data
 }

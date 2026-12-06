@@ -1,11 +1,14 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import tokenData from 'virtual:token-analysis-data'
 
 import AppShell from '@/components/appShell/AppShell.vue'
+import { useAuthStore } from '@/stores/auth'
+
+import { summarizeTokenUsage } from './tokenAnalysis'
 
 type TabName = 'overview' | 'context' | 'tasks' | 'experiment'
-type Task = (typeof tokenData.tasks)[number]
+type ModelCall = (typeof tokenData.calls)[number]
 type ContextFile = (typeof tokenData.files)[number]
 
 const activeTab = ref<TabName>('overview')
@@ -14,16 +17,22 @@ const selectedRange = ref('30d')
 const selectedModel = ref('全部模型')
 const contextType = ref('全部类型')
 const contextStatus = ref('全部状态')
-const selectedTask = ref<Task>()
+const selectedCall = ref<ModelCall>()
 const selectedFile = ref<ContextFile>()
+const callPage = ref(1)
+const callPageSize = ref(20)
+const authStore = useAuthStore()
+const currentMemberName = computed(
+  () => authStore.user?.display_name ?? authStore.user?.username ?? '未知',
+)
 
-const models = computed(() => [...new Set(tokenData.tasks.map((item) => item.model))])
+const models = computed(() => [...new Set(tokenData.calls.map((item) => item.model))])
 const fileTypes = computed(() => [...new Set(tokenData.files.map((item) => item.type))])
 const rangeDays = computed(() => Number.parseInt(selectedRange.value, 10))
 const rangeStart = computed(() => Date.now() - rangeDays.value * 86400000)
-const filteredTasks = computed(() =>
-  tokenData.tasks.filter((item) => {
-    const inRange = Date.parse(item.startedAt) >= rangeStart.value
+const filteredCalls = computed(() =>
+  tokenData.calls.filter((item) => {
+    const inRange = Date.parse(item.createdAt) >= rangeStart.value
     const modelMatch = selectedModel.value === '全部模型' || item.model === selectedModel.value
     return inRange && modelMatch
   }),
@@ -37,29 +46,45 @@ const filteredFiles = computed(() =>
     return typeMatch && statusMatch
   }),
 )
+const pagedCalls = computed(() => {
+  const start = (callPage.value - 1) * callPageSize.value
+  return filteredCalls.value.slice(start, start + callPageSize.value)
+})
 
-const inputTokens = computed(() => filteredTasks.value.reduce((sum, item) => sum + item.input, 0))
-const outputTokens = computed(() => filteredTasks.value.reduce((sum, item) => sum + item.output, 0))
-const cachedTokens = computed(() =>
-  filteredTasks.value.reduce((sum, item) => sum + (item.cache ?? 0), 0),
+watch([selectedRange, selectedModel, callPageSize], () => (callPage.value = 1))
+
+const tokenSummary = computed(() => summarizeTokenUsage(filteredCalls.value))
+const inputTokens = computed(() => tokenSummary.value.inputTokens)
+const outputTokens = computed(() => tokenSummary.value.outputTokens)
+const cachedTokens = computed(() => tokenSummary.value.cachedInputTokens)
+const knownTotalCalls = computed(() =>
+  filteredCalls.value.filter((item) => item.inputTokens !== null && item.outputTokens !== null),
 )
-const actualTokens = computed(() => inputTokens.value + outputTokens.value)
+const actualTokens = computed(() => tokenSummary.value.actualTokens)
 const averageTokens = computed(() =>
-  filteredTasks.value.length ? actualTokens.value / filteredTasks.value.length : 0,
+  knownTotalCalls.value.length ? actualTokens.value / knownTotalCalls.value.length : 0,
+)
+const knownDurationCalls = computed(() =>
+  filteredCalls.value.filter((item) => item.durationSeconds !== null),
 )
 const averageDuration = computed(() =>
-  filteredTasks.value.length
-    ? filteredTasks.value.reduce((sum, item) => sum + item.duration, 0) / filteredTasks.value.length
-    : 0,
+  knownDurationCalls.value.length
+    ? knownDurationCalls.value.reduce((sum, item) => sum + (item.durationSeconds ?? 0), 0) /
+      knownDurationCalls.value.length
+    : null,
 )
-const toolCalls = computed(() => filteredTasks.value.reduce((sum, item) => sum + item.tools, 0))
+const unattributedCalls = computed(
+  () => filteredCalls.value.filter((item) => item.taskId === null).length,
+)
 const loadedFiles = computed(() => tokenData.files.filter((item) => item.loaded))
 
 const trend = computed(() => {
-  const allowed = new Set(
-    filteredTasks.value.map((item) => item.startedAt.slice(5, 10).replace('-', '/')),
-  )
-  return tokenData.trend.filter((item) => allowed.has(item.label))
+  const daily = new Map<string, number>()
+  for (const item of knownTotalCalls.value) {
+    const label = item.createdAt.slice(5, 10).replace('-', '/')
+    daily.set(label, (daily.get(label) ?? 0) + (item.inputTokens ?? 0) + (item.outputTokens ?? 0))
+  }
+  return [...daily].map(([label, value]) => ({ label, demand: value }))
 })
 const maxTrend = computed(() => Math.max(1, ...trend.value.map((item) => item.demand)))
 const trendPoints = computed(() =>
@@ -73,12 +98,30 @@ const trendPoints = computed(() =>
 const modelUsage = computed(() =>
   models.value.map((model) => ({
     model,
-    value: filteredTasks.value
+    value: filteredCalls.value
       .filter((item) => item.model === model)
-      .reduce((sum, item) => sum + item.input + item.output, 0),
+      .reduce((sum, item) => sum + (item.inputTokens ?? 0) + (item.outputTokens ?? 0), 0),
   })),
 )
 const maxModelUsage = computed(() => Math.max(1, ...modelUsage.value.map((item) => item.value)))
+const experimentId = computed(
+  () => tokenData.calls.find((item) => item.experimentId !== null)?.experimentId ?? null,
+)
+const experimentCalls = computed(() =>
+  experimentId.value
+    ? tokenData.calls.filter((item) => item.experimentId === experimentId.value)
+    : [],
+)
+const experimentTotal = (strategy: ModelCall['strategy']) =>
+  experimentCalls.value
+    .filter((item) => item.strategy === strategy)
+    .reduce((sum, item) => sum + (item.inputTokens ?? 0) + (item.outputTokens ?? 0), 0)
+const fullExperimentTokens = computed(() => experimentTotal('full'))
+const demandExperimentTokens = computed(() => experimentTotal('on-demand'))
+const experimentSaving = computed(() => fullExperimentTokens.value - demandExperimentTokens.value)
+const experimentSavingRate = computed(() =>
+  fullExperimentTokens.value ? (experimentSaving.value / fullExperimentTokens.value) * 100 : 0,
+)
 
 const formatNumber = (value: number) => Math.round(value).toLocaleString('zh-CN')
 const formatUnknown = (value: number | null) => (value === null ? '未知' : formatNumber(value))
@@ -91,7 +134,7 @@ const formatDate = (value: string) =>
 
 const onTabChange = (name: string | number) => loadedTabs.value.add(String(name) as TabName)
 const closeFileDialog = () => (selectedFile.value = undefined)
-const closeTaskDialog = () => (selectedTask.value = undefined)
+const closeCallDialog = () => (selectedCall.value = undefined)
 </script>
 
 <template>
@@ -100,10 +143,11 @@ const closeTaskDialog = () => (selectedTask.value = undefined)
       <div>
         <p>CODEX USAGE OBSERVABILITY</p>
         <h1>Token 分析中心</h1>
-        <span>数据来自本机 Codex 会话日志，仅统计当前 AIDevFlow 工作区。</span>
+        <span>数据来自当前工作区 Codex 真实调用日志，一条记录对应一次实际调用。</span>
       </div>
       <div class="source-badge">
-        <i></i><span>真实日志快照</span><b>{{ formatDate(tokenData.generatedAt) }}</b>
+        <i></i><span>{{ tokenData.source }}</span
+        ><b>{{ formatDate(tokenData.generatedAt) }}</b>
       </div>
     </section>
 
@@ -126,7 +170,9 @@ const closeTaskDialog = () => (selectedTask.value = undefined)
                   :value="model"
                 />
               </ElSelect>
-              <span>{{ filteredTasks.length }} 个真实会话</span>
+              <span
+                >{{ filteredCalls.length }} 次调用 · 已去重 {{ tokenData.duplicateCount }} 条</span
+              >
             </div>
 
             <div class="stats-grid">
@@ -136,11 +182,11 @@ const closeTaskDialog = () => (selectedTask.value = undefined)
               </article>
               <article>
                 <span>输入 Token</span><strong>{{ formatNumber(inputTokens) }}</strong
-                ><small>日志原始字段</small>
+                ><small>{{ tokenSummary.knownInputCount }} 次调用用量已知</small>
               </article>
               <article>
                 <span>输出 Token</span><strong>{{ formatNumber(outputTokens) }}</strong
-                ><small>日志原始字段</small>
+                ><small>{{ tokenSummary.knownOutputCount }} 次调用用量已知</small>
               </article>
               <article>
                 <span>缓存输入 Token</span><strong>{{ formatNumber(cachedTokens) }}</strong
@@ -153,7 +199,7 @@ const closeTaskDialog = () => (selectedTask.value = undefined)
                 <header>
                   <div>
                     <h2>实际 Token 趋势</h2>
-                    <p>按 Codex 会话日期汇总输入与输出</p>
+                    <p>按模型调用日期汇总已知的输入与输出</p>
                   </div>
                 </header>
                 <div v-if="!trend.length" class="empty">所选范围暂无真实记录</div>
@@ -182,7 +228,7 @@ const closeTaskDialog = () => (selectedTask.value = undefined)
                 <header>
                   <div>
                     <h2>模型用量</h2>
-                    <p>真实会话按模型汇总</p>
+                    <p>模型调用按模型汇总</p>
                   </div>
                 </header>
                 <div class="bar-list">
@@ -202,8 +248,8 @@ const closeTaskDialog = () => (selectedTask.value = undefined)
                 </header>
                 <dl>
                   <div>
-                    <dt>工具调用</dt>
-                    <dd>{{ toolCalls }}</dd>
+                    <dt>未归因调用</dt>
+                    <dd>{{ unattributedCalls }}</dd>
                   </div>
                   <div>
                     <dt>平均 Token</dt>
@@ -211,7 +257,9 @@ const closeTaskDialog = () => (selectedTask.value = undefined)
                   </div>
                   <div>
                     <dt>平均耗时</dt>
-                    <dd>{{ averageDuration.toFixed(1) }} min</dd>
+                    <dd>
+                      {{ averageDuration === null ? '未知' : `${averageDuration.toFixed(1)} 秒` }}
+                    </dd>
                   </div>
                   <div>
                     <dt>已识别读取文件</dt>
@@ -223,12 +271,13 @@ const closeTaskDialog = () => (selectedTask.value = undefined)
                 <header>
                   <div>
                     <h2>数据口径</h2>
-                    <p>不推测日志没有记录的字段</p>
+                    <p>仅统计日志中能够确认的真实用量</p>
                   </div>
                 </header>
                 <p>
-                  实际总 Token = 输入 Token + 输出 Token。缓存输入单独展示，不重复累加。文件级
-                  Token、返工、质量检查、人工验收和对照实验无法从当前日志可靠归因，均标记为未知。
+                  实际总 Token = 输入 Token + 输出
+                  Token。缓存输入单独展示，不重复累加；缺失用量保留为未知，
+                  不按零计算。没有任务编号的调用仍计入项目总量，并标记为未归因。
                 </p>
               </article>
             </div>
@@ -245,11 +294,20 @@ const closeTaskDialog = () => (selectedTask.value = undefined)
                 <span>日志识别为已读取</span><strong>{{ loadedFiles.length }}</strong>
               </article>
               <article>
-                <span>文件级 Token</span><strong>未知</strong
-                ><small>Codex 日志未提供文件级归因</small>
+                <span>已加载文件 Token</span
+                ><strong>{{
+                  formatNumber(loadedFiles.reduce((sum, item) => sum + (item.tokens ?? 0), 0))
+                }}</strong>
               </article>
               <article>
-                <span>读取范围</span><strong>未知</strong><small>仅统计工具参数中的路径</small>
+                <span>按需未加载 Token</span
+                ><strong>{{
+                  formatNumber(
+                    tokenData.files
+                      .filter((item) => !item.loaded)
+                      .reduce((sum, item) => sum + (item.tokens ?? 0), 0),
+                  )
+                }}</strong>
               </article>
             </div>
             <div class="filter-bar">
@@ -274,7 +332,9 @@ const closeTaskDialog = () => (selectedTask.value = undefined)
               /><ElTableColumn prop="type" label="类型" width="90" /><ElTableColumn
                 label="Token"
                 width="90"
-                ><template #default>未知</template></ElTableColumn
+                ><template #default="scope">{{
+                  formatUnknown(scope.row.tokens)
+                }}</template></ElTableColumn
               ><ElTableColumn label="状态" width="100"
                 ><template #default="scope"
                   ><ElTag :type="scope.row.loaded ? 'success' : 'info'">{{
@@ -300,70 +360,110 @@ const closeTaskDialog = () => (selectedTask.value = undefined)
           <template v-if="loadedTabs.has('tasks')">
             <div class="stats-grid">
               <article>
-                <span>真实会话</span><strong>{{ filteredTasks.length }}</strong>
+                <span>实际模型调用</span><strong>{{ filteredCalls.length }}</strong>
               </article>
               <article>
                 <span>实际总 Token</span><strong>{{ formatNumber(actualTokens) }}</strong>
               </article>
               <article>
-                <span>工具调用</span><strong>{{ toolCalls }}</strong>
+                <span>未归因调用</span><strong>{{ unattributedCalls }}</strong>
               </article>
               <article>
-                <span>平均耗时</span><strong>{{ averageDuration.toFixed(1) }} min</strong>
+                <span>平均耗时</span
+                ><strong>{{
+                  averageDuration === null ? '未知' : `${averageDuration.toFixed(1)} 秒`
+                }}</strong>
               </article>
             </div>
-            <ElTable :data="filteredTasks" stripe height="560"
+            <ElTable :data="pagedCalls" stripe height="560"
               ><ElTableColumn
-                prop="name"
-                label="会话名称"
-                min-width="220"
+                prop="providerCallId"
+                label="调用 ID"
+                min-width="150"
                 show-overflow-tooltip
-              /><ElTableColumn prop="model" label="模型" width="120" /><ElTableColumn
-                prop="input"
+              /><ElTableColumn label="任务" min-width="180" show-overflow-tooltip
+                ><template #default="scope">{{
+                  scope.row.taskName ?? '未归因'
+                }}</template></ElTableColumn
+              ><ElTableColumn label="成员" width="90"
+                ><template #default>{{ currentMemberName }}</template></ElTableColumn
+              ><ElTableColumn prop="model" label="模型" width="150" /><ElTableColumn
+                prop="inputTokens"
                 label="输入 Token"
                 width="110"
                 ><template #default="scope">{{
-                  formatNumber(scope.row.input)
+                  formatUnknown(scope.row.inputTokens)
                 }}</template></ElTableColumn
-              ><ElTableColumn prop="output" label="输出 Token" width="110"
+              ><ElTableColumn prop="outputTokens" label="输出 Token" width="110"
                 ><template #default="scope">{{
-                  formatNumber(scope.row.output)
+                  formatUnknown(scope.row.outputTokens)
                 }}</template></ElTableColumn
-              ><ElTableColumn prop="cache" label="缓存 Token" width="110"
+              ><ElTableColumn prop="cachedInputTokens" label="缓存 Token" width="110"
                 ><template #default="scope">{{
-                  formatUnknown(scope.row.cache)
+                  formatUnknown(scope.row.cachedInputTokens)
                 }}</template></ElTableColumn
               ><ElTableColumn label="实际总 Token" width="120"
                 ><template #default="scope">{{
-                  formatNumber(scope.row.input + scope.row.output)
+                  scope.row.inputTokens === null || scope.row.outputTokens === null
+                    ? '未知'
+                    : formatNumber(scope.row.inputTokens + scope.row.outputTokens)
                 }}</template></ElTableColumn
-              ><ElTableColumn prop="duration" label="耗时/min" width="90" /><ElTableColumn
-                prop="tools"
-                label="工具调用"
-                width="90"
-              /><ElTableColumn label="质量/验收" width="110"
-                ><template #default>未知 / 未知</template></ElTableColumn
+              ><ElTableColumn label="类型" width="90"
+                ><template #default="scope">{{
+                  scope.row.retryOf ? '重试' : '调用'
+                }}</template></ElTableColumn
               ><ElTableColumn label="操作" width="80"
                 ><template #default="scope"
-                  ><ElButton link type="primary" @click="selectedTask = scope.row"
+                  ><ElButton link type="primary" @click="selectedCall = scope.row"
                     >详情</ElButton
                   ></template
                 ></ElTableColumn
               ></ElTable
             >
+            <div class="table-footer">
+              <span>共 {{ filteredCalls.length }} 次真实调用</span>
+              <ElPagination
+                v-model:current-page="callPage"
+                v-model:page-size="callPageSize"
+                :page-sizes="[20, 50, 100]"
+                :total="filteredCalls.length"
+                layout="sizes, prev, pager, next"
+              />
+            </div>
           </template>
         </ElTabPane>
 
         <ElTabPane label="对照实验" name="experiment">
-          <template v-if="loadedTabs.has('experiment')"
-            ><div class="experiment-empty">
+          <template v-if="loadedTabs.has('experiment')">
+            <template v-if="experimentId">
+              <div class="stats-grid experiment-stats">
+                <article>
+                  <span>全量上下文实际用量</span
+                  ><strong>{{ formatNumber(fullExperimentTokens) }}</strong>
+                </article>
+                <article>
+                  <span>按需加载实际用量</span
+                  ><strong>{{ formatNumber(demandExperimentTokens) }}</strong>
+                </article>
+                <article>
+                  <span>实际用量差</span><strong>{{ formatNumber(experimentSaving) }}</strong>
+                </article>
+                <article>
+                  <span>实际节省率</span><strong>{{ experimentSavingRate.toFixed(1) }}%</strong>
+                </article>
+              </div>
+              <div class="experiment-empty">
+                <strong>{{ experimentId }}</strong>
+                <p>
+                  同一任务和模型的两组实际调用记录直接比较。这里展示的是实际用量差，不与理论上下文节省量混算。
+                </p>
+              </div>
+            </template>
+            <div v-else class="experiment-empty">
               <strong>暂无真实对照实验记录</strong>
-              <p>
-                当前 Codex
-                日志没有“同任务、同模型、同初始代码、同验收标准”的成对实验标识，因此不生成推测数据。
-              </p>
-            </div></template
-          >
+              <p>日志中没有可确认的实验标识，因此不生成实验数据。</p>
+            </div>
+          </template>
         </ElTabPane>
       </ElTabs>
     </div>
@@ -383,48 +483,66 @@ const closeTaskDialog = () => (selectedTask.value = undefined)
           <dd>{{ selectedFile.path }}</dd>
         </div>
         <div>
-          <dt>日志依据</dt>
+          <dt>加载依据</dt>
           <dd>{{ selectedFile.reason }}</dd>
         </div>
         <div>
-          <dt>工具参数命中</dt>
+          <dt>读取次数</dt>
           <dd>{{ selectedFile.reads }} 次</dd>
         </div>
         <div>
           <dt>Token / 范围</dt>
-          <dd>未知 / 未知</dd>
+          <dd>{{ formatUnknown(selectedFile.tokens) }} / {{ selectedFile.range ?? '未读取' }}</dd>
         </div>
       </dl></ElDialog
     >
     <ElDialog
-      :model-value="Boolean(selectedTask)"
-      title="Codex 会话详情"
+      :model-value="Boolean(selectedCall)"
+      title="模型调用详情"
       width="600"
-      @update:model-value="closeTaskDialog"
-      ><dl v-if="selectedTask" class="detail-list">
+      @update:model-value="closeCallDialog"
+      ><dl v-if="selectedCall" class="detail-list">
         <div>
-          <dt>会话</dt>
-          <dd>{{ selectedTask.name }}</dd>
+          <dt>调用 ID</dt>
+          <dd>{{ selectedCall.providerCallId }}</dd>
         </div>
         <div>
-          <dt>开始时间</dt>
-          <dd>{{ formatDate(selectedTask.startedAt) }}</dd>
+          <dt>调用时间</dt>
+          <dd>{{ formatDate(selectedCall.createdAt) }}</dd>
         </div>
         <div>
-          <dt>模型</dt>
-          <dd>{{ selectedTask.model }}</dd>
+          <dt>项目 / 任务</dt>
+          <dd>
+            {{ selectedCall.projectName }} /
+            {{ selectedCall.taskName ?? '未归因' }}
+          </dd>
+        </div>
+        <div>
+          <dt>成员</dt>
+          <dd>{{ currentMemberName }}</dd>
         </div>
         <div>
           <dt>输入 / 输出</dt>
-          <dd>{{ formatNumber(selectedTask.input) }} / {{ formatNumber(selectedTask.output) }}</dd>
+          <dd>
+            {{ formatUnknown(selectedCall.inputTokens) }} /
+            {{ formatUnknown(selectedCall.outputTokens) }}
+          </dd>
         </div>
         <div>
           <dt>缓存输入</dt>
-          <dd>{{ formatUnknown(selectedTask.cache) }}</dd>
+          <dd>
+            {{ formatUnknown(selectedCall.cachedInputTokens) }}（{{
+              selectedCall.cacheIncludedInInput === null
+                ? '口径未知'
+                : selectedCall.cacheIncludedInInput
+                  ? '已包含在输入中'
+                  : '未包含在输入中'
+            }}）
+          </dd>
         </div>
         <div>
-          <dt>工具调用</dt>
-          <dd>{{ selectedTask.tools }}</dd>
+          <dt>调用类型</dt>
+          <dd>{{ selectedCall.retryOf ? `重试：${selectedCall.retryOf}` : '首次调用' }}</dd>
         </div>
       </dl></ElDialog
     >
@@ -628,6 +746,14 @@ const closeTaskDialog = () => (selectedTask.value = undefined)
 .el-table {
   margin-top: 16px;
 }
+.table-footer {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  margin-top: 16px;
+  color: #64748b;
+}
 @media (max-width: 900px) {
   .stats-grid,
   .chart-grid {
@@ -650,6 +776,10 @@ const closeTaskDialog = () => (selectedTask.value = undefined)
   }
   .filter-bar .el-select {
     width: 100%;
+  }
+  .table-footer {
+    align-items: flex-start;
+    flex-direction: column;
   }
   .page-heading h1 {
     font-size: 26px;

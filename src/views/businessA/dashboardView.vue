@@ -50,7 +50,7 @@ const permissionStore = usePermissionStore()
       </div>
       <ol>
         <li>确认顶部菜单与当前角色一致。</li>
-        <li>进入人员管理，验证 Axios 查询与 Pinia 状态。</li>
+        <li>进入 Token 分析中心，验证模型调用统计。</li>
         <li>进入路由配置，修改角色权限并保存。</li>
         <li>切换账号，确认动态路由已经改变。</li>
       </ol>

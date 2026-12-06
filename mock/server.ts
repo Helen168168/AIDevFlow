@@ -29,7 +29,7 @@ const accounts = {
       username: 'operator',
       display_name: '运营人员',
       roles: ['operator'],
-      permissions: ['system:personnel:query'],
+      permissions: [],
     },
   },
   viewer: {
@@ -44,28 +44,6 @@ const accounts = {
     },
   },
 } as const
-
-const personnel = [
-  ['张晨', '内容运营部', '内容编辑', 'zhangchen@example.com'],
-  ['李璇', '增长策略部', '增长运营', 'lixuan@example.com'],
-  ['王涛', '产品研发部', '前端工程师', 'wangtao@example.com'],
-  ['陈欣', '产品研发部', '后端工程师', 'chenxin@example.com'],
-  ['赵敏', '数据分析部', '数据分析师', 'zhaomin@example.com'],
-  ['孙悦', '品牌市场部', '品牌经理', 'sunyue@example.com'],
-  ['周宇', '内容运营部', '视频运营', 'zhouyu@example.com'],
-  ['吴桐', '客户成功部', '客户顾问', 'wutong@example.com'],
-  ['郑凯', '增长策略部', '投放专员', 'zhengkai@example.com'],
-  ['林雪', '人力行政部', '招聘专员', 'linxue@example.com'],
-  ['何清', '产品研发部', '测试工程师', 'heqing@example.com'],
-  ['郭宁', '数据分析部', '数据工程师', 'guoning@example.com'],
-].map(([name, department, role, email], index) => ({
-  id: index + 1,
-  name,
-  department,
-  role,
-  email,
-  status: index === 7 ? 'disabled' : 'enabled',
-}))
 
 function send(response: ServerResponse, data: unknown): void {
   response.statusCode = 200
@@ -101,13 +79,6 @@ export function demoApiPlugin(): Plugin {
       path: '/dashboard',
       component: 'businessA/dashboardView',
       roles: ['admin', 'operator', 'viewer'],
-    },
-    {
-      key: 'personnel',
-      title: '人员管理',
-      path: '/personnel',
-      component: 'personnel/personnelView',
-      roles: ['admin', 'operator'],
     },
     {
       key: 'route-config',
@@ -154,28 +125,6 @@ export function demoApiPlugin(): Plugin {
               hidden: false,
             }))
           return success(response, routes)
-        }
-
-        if (url === '/api/system/personnel/pages' && request.method === 'POST') {
-          if (!['admin', 'operator'].includes(account.user.roles[0])) {
-            return fail(response, 401, '当前角色无人员管理权限')
-          }
-          const body = await readBody(request)
-          const keyword = String(body.keyword ?? '')
-            .trim()
-            .toLowerCase()
-          const pageNum = Number(body.pageNum ?? 1)
-          const pageSize = Number(body.pageSize ?? 10)
-          const filtered = personnel.filter((item) =>
-            [item.name, item.department, item.role].some((text) =>
-              text.toLowerCase().includes(keyword),
-            ),
-          )
-          const start = (pageNum - 1) * pageSize
-          return success(response, {
-            records: filtered.slice(start, start + pageSize),
-            total: filtered.length,
-          })
         }
 
         if (url === '/api/system/routes/config' && request.method === 'GET') {
