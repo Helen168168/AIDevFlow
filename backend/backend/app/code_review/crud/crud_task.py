@@ -6,6 +6,7 @@ from sqlalchemy_crud_plus import CRUDPlus
 from backend.app.code_review.model import CodeReviewTask
 from backend.app.code_review.schema.task import CreateCodeReviewTaskParam
 from backend.database.db import uuid4_str
+from backend.utils.timezone import timezone
 
 
 class CRUDCodeReviewTask(CRUDPlus[CodeReviewTask]):
@@ -17,7 +18,7 @@ class CRUDCodeReviewTask(CRUDPlus[CodeReviewTask]):
         values = obj.model_dump(mode='json')
         statement = (
             insert(CodeReviewTask)
-            .values(task_id=task_id, status='pending', **values)
+            .values(task_id=task_id, status='pending', created_time=timezone.now(), **values)
             .on_conflict_do_nothing(
                 index_elements=['repository', 'pull_request_number', 'commit_sha'],
             )
