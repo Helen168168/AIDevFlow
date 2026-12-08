@@ -2,19 +2,11 @@ import router from '@/router'
 import { useAuthStore } from '@/stores/auth'
 import { usePermissionStore } from '@/stores/permission'
 
-router.beforeEach(async (to) => {
+router.beforeEach((to) => {
   const authStore = useAuthStore()
   const permissionStore = usePermissionStore()
 
   if (to.meta.public) {
-    if (authStore.isAuthenticated && !permissionStore.loaded) {
-      try {
-        await permissionStore.generateRoutes(router, authStore.roles, authStore.permissions)
-      } catch {
-        permissionStore.resetRoutes()
-        authStore.logout()
-      }
-    }
     return true
   }
 
@@ -28,11 +20,7 @@ router.beforeEach(async (to) => {
 
   if (!permissionStore.loaded) {
     try {
-      const routes = await permissionStore.generateRoutes(
-        router,
-        authStore.roles,
-        authStore.permissions,
-      )
+      const routes = permissionStore.generateRoutes(router, authStore.roles, authStore.permissions)
 
       if (to.path === '/') {
         return routes[0]?.path ?? { name: 'not-found' }

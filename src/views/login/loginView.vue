@@ -1,8 +1,9 @@
 <script setup lang="ts">
-import { computed, reactive, ref } from 'vue'
+import { computed, onMounted, reactive, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import { CommonForm, type CommonFormField } from '@/components/commonForm'
+import { getCaptchaApi } from '@/api/auth'
 import { useAuthStore } from '@/stores/auth'
 import type { LoginRequest } from '@/types/auth'
 
@@ -15,11 +16,11 @@ const authStore = useAuthStore()
 // 控制按钮加载状态，防止用户连续重复提交。
 const submitting = ref(false)
 const errorMessage = ref('')
-const form = reactive<LoginRequest>({ username: '', password: '' })
+const form = reactive<LoginRequest>({ username: '', password: '', uuid: null, captcha: '' })
+const captchaImage = ref('')
+const captchaEnabled = ref(true)
 const demoAccounts = [
-  { username: 'admin', password: 'admin123', label: '管理员', access: '全部页面' },
-  { username: 'operator', password: 'operator123', label: '运营', access: '仅工作台' },
-  { username: 'viewer', password: 'viewer123', label: '访客', access: '仅工作台' },
+  { username: 'admin', password: '123456', label: '管理员', access: '本地测试账号' },
 ]
 const redirectPath = computed(() =>
   typeof route.query.redirect === 'string' ? route.query.redirect : '/',
@@ -41,12 +42,30 @@ const fields: CommonFormField[] = [
     autocomplete: 'current-password',
     rules: [{ required: true, message: '请输入密码', trigger: 'blur' }],
   },
+  {
+    prop: 'captcha',
+    label: '验证码',
+    placeholder: '请输入图片验证码',
+    rules: [{ required: true, message: '请输入验证码', trigger: 'blur' }],
+  },
 ]
 
-function selectAccount(account: LoginRequest): void {
+function selectAccount(account: { username: string; password: string }): void {
   form.username = account.username
   form.password = account.password
 }
+
+async function loadCaptcha(): Promise<void> {
+  const data = await getCaptchaApi()
+  captchaEnabled.value = data.is_enabled
+  form.uuid = data.uuid
+  form.captcha = ''
+  captchaImage.value = `data:image/jpeg;base64,${data.image}`
+}
+
+onMounted(() => {
+  void loadCaptcha()
+})
 
 async function submit(): Promise<void> {
   submitting.value = true
@@ -56,6 +75,7 @@ async function submit(): Promise<void> {
     await router.replace(redirectPath.value)
   } catch (error: unknown) {
     errorMessage.value = error instanceof Error ? error.message : '用户名或密码错误'
+    await loadCaptcha()
   } finally {
     submitting.value = false
   }
@@ -87,7 +107,20 @@ async function submit(): Promise<void> {
         :loading="submitting"
         submit-text="登录"
         @submit="submit"
-      />
+      >
+        <template #captcha="{ model }">
+          <div class="captcha-field">
+            <ElInput v-model="model.captcha" placeholder="请输入验证码" />
+            <img
+              v-if="captchaEnabled && captchaImage"
+              :src="captchaImage"
+              alt="验证码"
+              title="点击换一张"
+              @click="loadCaptcha"
+            />
+          </div>
+        </template>
+      </CommonForm>
     </section>
   </main>
 </template>
@@ -185,6 +218,18 @@ h1 {
 }
 .el-alert {
   margin-bottom: 18px;
+}
+.captcha-field {
+  display: flex;
+  width: 100%;
+  gap: 12px;
+}
+.captcha-field img {
+  width: 120px;
+  height: 40px;
+  border-radius: 6px;
+  cursor: pointer;
+  object-fit: cover;
 }
 @media (max-width: 520px) {
   .login-card {

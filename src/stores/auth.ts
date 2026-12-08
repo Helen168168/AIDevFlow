@@ -21,9 +21,9 @@ export const useAuthStore = defineStore('auth', () => {
   /** 提交账号密码，并保存后端返回的用户信息和唯一 Token。 */
   async function login(payload: LoginRequest): Promise<void> {
     const response = await loginApi(payload)
-    token.value = response.token
+    token.value = response.access_token
     user.value = response.user
-    setToken(response.token)
+    setToken(response.access_token)
   }
 
   /** 清空内存状态和本地 Token，完成前端退出登录。 */
