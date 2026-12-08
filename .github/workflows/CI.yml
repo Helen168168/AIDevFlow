@@ -75,16 +75,11 @@ jobs:
     runs-on: [self-hosted, Windows, X64]
     timeout-minutes: 5
     env:
-      CODE_REVIEW_API_URL: ${{ secrets.CODE_REVIEW_API_URL }}
+      CODE_REVIEW_API_URL: http://127.0.0.1:8001/api/v1/code-review/tasks
       GH_TOKEN: ${{ github.token }}
 
     steps:
-      - name: Skip when API URL is not configured
-        if: ${{ env.CODE_REVIEW_API_URL == '' }}
-        run: echo "CODE_REVIEW_API_URL is not configured; skipping code review submission."
-
       - name: Build and submit review payload
-        if: ${{ env.CODE_REVIEW_API_URL != '' }}
         shell: powershell
         env:
           REPOSITORY: ${{ github.repository }}
