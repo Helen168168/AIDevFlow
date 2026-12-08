@@ -637,9 +637,9 @@ const downloadPng = () => {
           </g>
         </svg>
       </div>
-        <ElButton type="primary" size = "small" :disabled="isDownloading" @click="downloadPng">
-          {{ isDownloading ? '正在生成…' : '下载高清 PNG' }}
-        </ElButton>
+      <ElButton type="primary" size="small" :disabled="isDownloading" @click="downloadPng">
+        {{ isDownloading ? '正在生成…' : '下载高清 PNG' }}
+      </ElButton>
     </main>
   </AppShell>
 </template>
