@@ -75,17 +75,12 @@ jobs:
     runs-on: [self-hosted, Windows, X64]
     timeout-minutes: 5
     env:
-      CODE_REVIEW_API_URL: ${{ secrets.CODE_REVIEW_API_URL }}
+      CODE_REVIEW_API_URL: http://127.0.0.1:8001/api/v1/code-review/tasks
       GH_TOKEN: ${{ github.token }}
 
     steps:
-      - name: Skip when API URL is not configured
-        if: ${{ env.CODE_REVIEW_API_URL == '' }}
-        run: echo "CODE_REVIEW_API_URL is not configured; skipping code review submission."
-
       - name: Build and submit review payload
-        if: ${{ env.CODE_REVIEW_API_URL != '' }}
-        shell: pwsh
+        shell: powershell
         env:
           REPOSITORY: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -101,7 +96,7 @@ jobs:
           $diffHeaders = $githubHeaders.Clone()
           $diffHeaders.Accept = 'application/vnd.github.diff'
           $diffUri = "https://api.github.com/repos/$env:REPOSITORY/pulls/$env:PR_NUMBER"
-          $diff = (Invoke-WebRequest -Uri $diffUri -Headers $diffHeaders).Content
+          $diff = (Invoke-WebRequest -Uri $diffUri -Headers $diffHeaders -UseBasicParsing).Content
 
           $ciResults = [System.Collections.Generic.List[object]]::new()
           $page = 1
