@@ -4,3 +4,10 @@ coverage/
 *.local
 *.tsbuildinfo
 .DS_Store
+
+# Python backend
+backend/.env
+backend/.venv/
+backend/**/__pycache__/
+backend/.pytest_cache/
+backend/*.egg-info/

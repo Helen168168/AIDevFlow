@@ -7,6 +7,7 @@ import { refreshToken, type RetryRequestConfig } from './refreshToken'
 const service = axios.create({
   baseURL: import.meta.env.VITE_API_BASE_URL,
   timeout: Number(import.meta.env.VITE_REQUEST_TIMEOUT),
+  withCredentials: true,
   headers: { 'Content-Type': 'application/json;charset=utf-8' },
 })
 

@@ -2,6 +2,7 @@
 import { nextTick, onMounted, ref } from 'vue'
 
 import AppShell from '@/components/appShell/AppShell.vue'
+import { ElButton } from 'element-plus'
 
 const isDownloading = ref(false)
 const boardRef = ref<SVGSVGElement>()
@@ -147,22 +148,6 @@ const downloadPng = () => {
 <template>
   <AppShell full-bleed>
     <main class="architecture-page">
-      <header class="page-bar">
-        <div class="brand"><span>AF</span><b>AIDevFlow</b></div>
-        <div class="bar-copy">SYSTEM BLUEPRINT · 2026</div>
-        <button type="button" :disabled="isDownloading" @click="downloadPng">
-          {{ isDownloading ? '正在生成…' : '下载高清 PNG' }}
-        </button>
-      </header>
-
-      <section class="page-intro">
-        <div>
-          <p>HUMAN × AI × ENGINEERING</p>
-          <h1>整体系统架构图</h1>
-        </div>
-        <span>从人工决策、AI 协作，到工程质量与持续集成的完整开发闭环。</span>
-      </section>
-
       <div class="board-wrap">
         <svg
           ref="boardRef"
@@ -652,7 +637,9 @@ const downloadPng = () => {
           </g>
         </svg>
       </div>
-      <footer>所有模块、层级与交付链路汇聚于一张可下载的系统蓝图。</footer>
+        <ElButton type="primary" size = "small" :disabled="isDownloading" @click="downloadPng">
+          {{ isDownloading ? '正在生成…' : '下载高清 PNG' }}
+        </ElButton>
     </main>
   </AppShell>
 </template>
@@ -660,7 +647,7 @@ const downloadPng = () => {
 <style scoped>
 .architecture-page {
   min-height: 100vh;
-  padding: 0 4vw 3rem;
+  padding: 0 2vw 1rem;
   background: #07101d;
   color: #f8fafc;
 }

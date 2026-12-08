@@ -16,7 +16,10 @@ const router = useRouter()
 const authStore = useAuthStore()
 const permissionStore = usePermissionStore()
 const menuItems = computed(() => {
-  const items = [{ path: '/', title: '首页', name: 'home' }]
+  const items = [
+    { path: '/', title: '前端架构', name: 'home' },
+    { path: '/backend-architecture', title: '后端架构图', name: 'backend-architecture' },
+  ]
   if (!authStore.isAuthenticated) {
     return items
   }

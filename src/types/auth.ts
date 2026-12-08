@@ -16,18 +16,29 @@ export interface UserInfo {
 export interface LoginRequest {
   username: string
   password: string
+  uuid: string | null
+  captcha: string
 }
 
 /** 登录成功后 Python 后端需要返回的数据。 */
 export interface LoginResponse {
   /** 登录与刷新共用的唯一 Token。 */
-  token: string
+  access_token: string
+  access_token_expire_time: string
+  session_uuid: string
   user: UserInfo
+}
+
+export interface CaptchaResponse {
+  is_enabled: boolean
+  expire_seconds: number
+  uuid: string
+  image: string
 }
 
 /** 使用当前 Token 刷新成功后返回的数据。 */
 export interface RefreshTokenResponse {
-  token: string
+  access_token: string
 }
 
 /** Python 后端返回的一条权限路由配置。 */

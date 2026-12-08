@@ -34,11 +34,11 @@ export async function refreshToken(
 
       // 接口地址和请求方式由 api/common.ts 维护。
       const result = await refreshTokenApi()
-      if (!result.token) {
+      if (!result.access_token) {
         throw new Error('Token 刷新失败')
       }
 
-      setToken(result.token)
+      setToken(result.access_token)
     })().finally(() => {
       refreshTask = null
     })

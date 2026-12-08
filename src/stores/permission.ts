@@ -2,7 +2,6 @@ import { defineStore } from 'pinia'
 import { ref, shallowRef } from 'vue'
 import type { RouteRecordRaw, Router } from 'vue-router'
 
-import { getRoutersApi } from '@/api/menu'
 import {
   filterDynamicRoutes,
   registerRouteRecords,
@@ -19,12 +18,12 @@ export const usePermissionStore = defineStore('permission', () => {
   const sidebarRoutes = shallowRef<RouteRecordRaw[]>([...constantRoutes])
 
   /** 获取后端菜单、过滤前端权限路由，并注册到 Router。 */
-  async function generateRoutes(
+  function generateRoutes(
     router: Router,
     roles: string[] = [],
     permissions: string[] = [],
-  ): Promise<RouteRecordRaw[]> {
-    const menuRoutes = await getRoutersApi()
+  ): RouteRecordRaw[] {
+    const menuRoutes: BackendRoute[] = []
     const convertedRoutes = transformBackendRoutes(menuRoutes)
     const filteredRoutes = filterDynamicRoutes(dynamicRoutes, roles, permissions)
     const routes = [...convertedRoutes, ...filteredRoutes]

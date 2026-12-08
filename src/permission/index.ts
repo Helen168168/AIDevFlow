@@ -7,14 +7,6 @@ router.beforeEach(async (to) => {
   const permissionStore = usePermissionStore()
 
   if (to.meta.public) {
-    if (authStore.isAuthenticated && !permissionStore.loaded) {
-      try {
-        await permissionStore.generateRoutes(router, authStore.roles, authStore.permissions)
-      } catch {
-        permissionStore.resetRoutes()
-        authStore.logout()
-      }
-    }
     return true
   }
 

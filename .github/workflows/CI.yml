@@ -17,7 +17,9 @@ on:
 
 # 最小权限
 permissions:
+  checks: read
   contents: read
+  pull-requests: read
 
 # 工作任务
 jobs:
@@ -65,3 +67,73 @@ jobs:
           path: dist/
           retention-days: 7
           if-no-files-found: error
+
+  submit-code-review:
+    name: 提交代码审查任务
+    if: ${{ always() && github.event_name == 'pull_request' }}
+    needs: quality-check
+    runs-on: [self-hosted, Windows, X64]
+    timeout-minutes: 5
+    env:
+      CODE_REVIEW_API_URL: ${{ secrets.CODE_REVIEW_API_URL }}
+      GH_TOKEN: ${{ github.token }}
+
+    steps:
+      - name: Skip when API URL is not configured
+        if: ${{ env.CODE_REVIEW_API_URL == '' }}
+        run: echo "CODE_REVIEW_API_URL is not configured; skipping code review submission."
+
+      - name: Build and submit review payload
+        if: ${{ env.CODE_REVIEW_API_URL != '' }}
+        shell: pwsh
+        env:
+          REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $githubHeaders = @{
+            Accept = 'application/vnd.github+json'
+            Authorization = "Bearer $env:GH_TOKEN"
+            'X-GitHub-Api-Version' = '2022-11-28'
+          }
+
+          $diffHeaders = $githubHeaders.Clone()
+          $diffHeaders.Accept = 'application/vnd.github.diff'
+          $diffUri = "https://api.github.com/repos/$env:REPOSITORY/pulls/$env:PR_NUMBER"
+          $diff = (Invoke-WebRequest -Uri $diffUri -Headers $diffHeaders).Content
+
+          $ciResults = [System.Collections.Generic.List[object]]::new()
+          $page = 1
+          do {
+            $checksUri = "https://api.github.com/repos/$env:REPOSITORY/commits/$env:COMMIT_SHA/check-runs?per_page=100&page=$page"
+            $checks = Invoke-RestMethod -Uri $checksUri -Headers $githubHeaders
+            foreach ($check in $checks.check_runs) {
+              $ciResults.Add(@{
+                name = $check.name
+                status = $check.status
+                conclusion = $check.conclusion
+                details_url = $check.details_url
+              })
+            }
+            $page++
+          } while ($checks.check_runs.Count -eq 100)
+
+          $payload = @{
+            repository = $env:REPOSITORY
+            pull_request_number = [int]$env:PR_NUMBER
+            commit_sha = $env:COMMIT_SHA
+            diff = $diff
+            ci_results = $ciResults
+          } | ConvertTo-Json -Depth 10
+
+          $response = Invoke-RestMethod `
+            -Uri $env:CODE_REVIEW_API_URL `
+            -Method Post `
+            -ContentType 'application/json; charset=utf-8' `
+            -Body $payload
+
+          if (-not $response.data.task_id) {
+            throw 'FastAPI response does not contain data.task_id'
+          }
+          Write-Host "Code review task ID: $($response.data.task_id)"

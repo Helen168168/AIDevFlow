@@ -14,6 +14,12 @@ export const constantRoutes: RouteRecordRaw[] = [
     meta: { public: true, title: '系统架构图集' },
   },
   {
+    path: '/backend-architecture',
+    name: 'backend-architecture',
+    component: () => import('@/views/architecture/backendArchitectureView.vue'),
+    meta: { public: true, title: '后端架构图' },
+  },
+  {
     path: '/token-analysis',
     name: 'token-analysis',
     component: () => import('@/views/tokenAnalysis/tokenAnalysisView.vue'),
