@@ -85,7 +85,7 @@ jobs:
 
       - name: Build and submit review payload
         if: ${{ env.CODE_REVIEW_API_URL != '' }}
-        shell: pwsh
+        shell: powershell
         env:
           REPOSITORY: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
@@ -101,7 +101,7 @@ jobs:
           $diffHeaders = $githubHeaders.Clone()
           $diffHeaders.Accept = 'application/vnd.github.diff'
           $diffUri = "https://api.github.com/repos/$env:REPOSITORY/pulls/$env:PR_NUMBER"
-          $diff = (Invoke-WebRequest -Uri $diffUri -Headers $diffHeaders).Content
+          $diff = (Invoke-WebRequest -Uri $diffUri -Headers $diffHeaders -UseBasicParsing).Content
 
           $ciResults = [System.Collections.Generic.List[object]]::new()
           $page = 1
