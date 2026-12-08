@@ -96,7 +96,13 @@ jobs:
           $diffHeaders = $githubHeaders.Clone()
           $diffHeaders.Accept = 'application/vnd.github.diff'
           $diffUri = "https://api.github.com/repos/$env:REPOSITORY/pulls/$env:PR_NUMBER"
-          $diff = (Invoke-WebRequest -Uri $diffUri -Headers $diffHeaders -UseBasicParsing).Content
+          $diffResponse = Invoke-WebRequest -Uri $diffUri -Headers $diffHeaders -UseBasicParsing
+          if ($diffResponse.Content -is [byte[]]) {
+            $diff = [System.Text.Encoding]::UTF8.GetString($diffResponse.Content)
+          } else {
+            $diff = [string]$diffResponse.Content
+          }
+          Write-Host "Collected PR diff: $($diff.Length) characters"
 
           $ciResults = [System.Collections.Generic.List[object]]::new()
           $page = 1
