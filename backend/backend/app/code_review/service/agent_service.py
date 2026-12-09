@@ -4,7 +4,8 @@ import time
 from dataclasses import dataclass, field
 
 from backend.app.code_review.model import CodeReviewTask
-from backend.app.code_review.schema.task import CodeReviewReport
+from backend.app.code_review.schema.task import CodeReviewReport, SkippedCodeReviewFile
+from backend.app.code_review.service.diff_service import diff_preparation_service
 from backend.core.conf import settings
 from backend.core.path_conf import BASE_PATH
 
@@ -101,12 +102,45 @@ class CodeReviewAgentService:
 
     @staticmethod
     async def run(task: CodeReviewTask) -> AgentResult:
+        prepared = diff_preparation_service.prepare(
+            task.diff,
+            max_tokens=settings.CODE_REVIEW_DIFF_BATCH_MAX_TOKENS,
+            model=settings.CODE_REVIEW_MODEL,
+        )
+        skipped_files = [
+            SkippedCodeReviewFile(path=item.path, reason=item.reason) for item in prepared.skipped_files
+        ]
         if settings.CODE_REVIEW_AGENT_MODE == 'mock':
             return AgentResult(
-                report=CodeReviewReport(commit_sha=task.commit_sha, suggestions=[]),
+                report=CodeReviewReport(
+                    commit_sha=task.commit_sha,
+                    suggestions=[],
+                    skipped_files=skipped_files,
+                ),
                 model_calls=[ModelUsage(model='mock', duration_ms=0, input_tokens=0, output_tokens=0)],
             )
-        return await CodeReviewAgentService._run_openai(task)
+        suggestions = []
+        tool_calls: list[dict[str, object]] = []
+        model_calls: list[ModelUsage] = []
+        for batch_number, diff_batch in enumerate(prepared.batches, start=1):
+            batch_result = await CodeReviewAgentService._run_openai(
+                task,
+                diff_batch,
+                batch_number=batch_number,
+                batch_count=len(prepared.batches),
+            )
+            suggestions.extend(batch_result.report.suggestions)
+            tool_calls.extend(batch_result.tool_calls)
+            model_calls.extend(batch_result.model_calls)
+        return AgentResult(
+            report=CodeReviewReport(
+                commit_sha=task.commit_sha,
+                suggestions=suggestions,
+                skipped_files=skipped_files,
+            ),
+            tool_calls=tool_calls,
+            model_calls=model_calls,
+        )
 
     @staticmethod
     def validate(task: CodeReviewTask, result: AgentResult) -> None:
@@ -129,7 +163,13 @@ class CodeReviewAgentService:
                 raise ValueError('审查建议引用了工具未实际检索到的规范路径')
 
     @staticmethod
-    async def _run_openai(task: CodeReviewTask) -> AgentResult:
+    async def _run_openai(
+        task: CodeReviewTask,
+        diff_batch: str,
+        *,
+        batch_number: int,
+        batch_count: int,
+    ) -> AgentResult:
         from langchain.agents import create_agent
         from langchain_core.tools import tool
         from langchain_openai import ChatOpenAI
@@ -152,8 +192,9 @@ class CodeReviewAgentService:
         prompt = json.dumps(
             {
                 'commit_sha': task.commit_sha,
-                'diff': task.diff,
+                'diff': diff_batch,
                 'ci_results': task.ci_results,
+                'batch': {'number': batch_number, 'count': batch_count},
                 'instruction_version': settings.CODE_REVIEW_INSTRUCTION_VERSION,
             },
             ensure_ascii=False,

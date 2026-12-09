@@ -93,11 +93,19 @@ class CodeReviewSuggestion(SchemaBase):
     conclusion: Literal['supported', 'needs_human_verification']
 
 
+class SkippedCodeReviewFile(SchemaBase):
+    """A file excluded from model review, with an auditable reason."""
+
+    path: str
+    reason: str
+
+
 class CodeReviewReport(SchemaBase):
     """Agent 结构化审查报告。"""
 
     commit_sha: str
     suggestions: list[CodeReviewSuggestion] = Field(default_factory=list)
+    skipped_files: list[SkippedCodeReviewFile] = Field(default_factory=list)
 
 
 class DispatchCodeReviewTaskResult(SchemaBase):
