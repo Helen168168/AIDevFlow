@@ -1,4 +1,4 @@
-from sqlalchemy import select
+from sqlalchemy import Select, select
 from sqlalchemy.dialects.postgresql import insert
 from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy_crud_plus import CRUDPlus
@@ -37,6 +37,10 @@ class CRUDCodeReviewTask(CRUDPlus[CodeReviewTask]):
         if existing_task_id is None:
             raise RuntimeError('代码审查任务幂等写入失败')
         return existing_task_id
+
+    async def get_select(self) -> Select:
+        """获取按创建时间倒序排列的任务列表查询。"""
+        return await self.select_order('created_time', 'desc', deleted=0)
 
 
 code_review_task_dao: CRUDCodeReviewTask = CRUDCodeReviewTask(CodeReviewTask)

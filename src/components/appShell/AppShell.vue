@@ -25,9 +25,14 @@ const menuItems = computed(() => {
   }
 
   items.push({ path: '/token-analysis', title: 'Token 分析中心', name: 'token-analysis' })
+  items.push({ path: '/code-review', title: '代码审查', name: 'code-review' })
   permissionStore.accessRoutes
     .filter(
-      (item) => !item.meta?.hidden && item.path !== '/token-analysis' && item.path !== '/dashboard',
+      (item) =>
+        !item.meta?.hidden &&
+        item.path !== '/token-analysis' &&
+        item.path !== '/code-review' &&
+        item.path !== '/dashboard',
     )
     .forEach((item) => {
       items.push({

@@ -15,6 +15,7 @@ def build_task_param() -> CreateCodeReviewTaskParam:
         repository='OpenAI/AIDevFlow',
         pull_request_number=12,
         commit_sha='A' * 40,
+        commit_message='feat: add code push records',
         diff='diff --git a/app.py b/app.py',
         ci_results=[
             {
@@ -32,6 +33,7 @@ def test_task_param_normalizes_idempotency_fields() -> None:
 
     assert param.repository == 'openai/aidevflow'
     assert param.commit_sha == 'a' * 40
+    assert param.commit_message == 'feat: add code push records'
 
 
 def test_task_param_rejects_short_commit_sha() -> None:
@@ -62,3 +64,11 @@ def test_create_returns_existing_task_id_on_conflict() -> None:
 
     assert task_id == 'existing-task-id'
     assert db.scalar.await_count == 2
+
+
+def test_task_list_orders_latest_first() -> None:
+    statement = asyncio.run(code_review_task_dao.get_select())
+    sql = str(statement)
+
+    assert 'code_review_task.deleted' in sql
+    assert 'ORDER BY code_review_task.created_time DESC' in sql

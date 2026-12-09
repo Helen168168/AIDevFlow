@@ -70,7 +70,7 @@ jobs:
 
   submit-code-review:
     name: 提交代码审查任务
-    if: ${{ always() && github.event_name == 'pull_request' }}
+    if: ${{ github.event_name == 'pull_request' && needs.quality-check.result == 'success' }}
     needs: quality-check
     runs-on: [self-hosted, Windows, X64]
     timeout-minutes: 5
@@ -104,6 +104,9 @@ jobs:
           }
           Write-Host "Collected PR diff: $($diff.Length) characters"
 
+          $commitUri = "https://api.github.com/repos/$env:REPOSITORY/commits/$env:COMMIT_SHA"
+          $commit = Invoke-RestMethod -Uri $commitUri -Headers $githubHeaders
+
           $ciResults = [System.Collections.Generic.List[object]]::new()
           $page = 1
           do {
@@ -124,6 +127,7 @@ jobs:
             repository = $env:REPOSITORY
             pull_request_number = [int]$env:PR_NUMBER
             commit_sha = $env:COMMIT_SHA
+            commit_message = $commit.commit.message
             diff = $diff
             ci_results = $ciResults
           } | ConvertTo-Json -Depth 10

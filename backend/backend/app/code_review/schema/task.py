@@ -1,6 +1,7 @@
+from datetime import datetime
 from typing import Literal
 
-from pydantic import Field, HttpUrl, field_validator
+from pydantic import ConfigDict, Field, HttpUrl, field_validator
 
 from backend.common.schema import SchemaBase
 
@@ -40,6 +41,7 @@ class CreateCodeReviewTaskParam(SchemaBase):
         pattern=r'^[0-9a-fA-F]{40}$',
         description='本次提交的完整 Git SHA',
     )
+    commit_message: str = Field(min_length=1, max_length=2000, description='提交信息')
     diff: str = Field(min_length=1, description='本次提交对应的代码差异')
     ci_results: list[GithubCiResult] = Field(default_factory=list, description='已有 CI 检查结果')
 
@@ -60,3 +62,19 @@ class CreateCodeReviewTaskResult(SchemaBase):
     """创建代码审查任务结果。"""
 
     task_id: str = Field(description='任务 ID')
+
+
+class GetCodeReviewTaskDetail(SchemaBase):
+    """代码审查任务列表详情。"""
+
+    model_config = ConfigDict(from_attributes=True)
+
+    id: int = Field(description='任务主键')
+    task_id: str = Field(description='任务 ID')
+    repository: str = Field(description='GitHub 仓库全名')
+    pull_request_number: int = Field(description='Pull Request 编号')
+    commit_sha: str = Field(description='提交 SHA')
+    commit_message: str = Field(description='提交信息')
+    ci_results: list[GithubCiResult] = Field(description='已有 CI 检查结果')
+    status: str = Field(description='任务状态')
+    created_time: datetime = Field(description='创建时间')

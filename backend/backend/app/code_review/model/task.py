@@ -33,6 +33,7 @@ class CodeReviewTask(Base):
     repository: Mapped[str] = mapped_column(sa.String(255), index=True, comment='GitHub 仓库全名')
     pull_request_number: Mapped[int] = mapped_column(index=True, comment='Pull Request 编号')
     commit_sha: Mapped[str] = mapped_column(sa.String(40), index=True, comment='提交 SHA')
+    commit_message: Mapped[str] = mapped_column(sa.String(2000), comment='提交信息')
     diff: Mapped[str] = mapped_column(sa.Text, comment='代码差异')
     ci_results: Mapped[list[dict[str, object]]] = mapped_column(JSONB, default_factory=list, comment='已有 CI 检查结果')
     status: Mapped[str] = mapped_column(
