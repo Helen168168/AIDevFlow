@@ -44,17 +44,25 @@ function statusLabel(status: string): string {
   return statusLabels[status] ?? status
 }
 function statusType(status: string): 'success' | 'warning' | 'danger' | 'info' {
-  if (status === 'succeeded') return 'success'
-  if (status === 'pending' || status === 'running') return 'warning'
-  if (status === 'failed') return 'danger'
+  if (status === 'succeeded') {
+    return 'success'
+  }
+  if (status === 'pending' || status === 'running') {
+    return 'warning'
+  }
+  if (status === 'failed') {
+    return 'danger'
+  }
   return 'info'
 }
 function formatDuration(value: number | null | undefined): string {
-  if (value == null) return '—'
+  if (value === null || value === undefined) {
+    return '—'
+  }
   return value < 1000 ? `${value} ms` : `${(value / 1000).toFixed(2)} s`
 }
 function formatTokens(value: number | null | undefined): string {
-  return value == null ? '—' : value.toLocaleString('zh-CN')
+  return value === null || value === undefined ? '—' : value.toLocaleString('zh-CN')
 }
 async function loadTasks(): Promise<void> {
   loading.value = true
@@ -163,8 +171,7 @@ onMounted(loadTasks)
                 class="suggestion"
               >
                 <div class="title">
-                  <code>{{ item.code_location }}</code
-                  ><ElTag
+                  <code>{{ item.code_location }}</code><ElTag
                     :type="item.conclusion === 'supported' ? 'danger' : 'warning'"
                     size="small"
                     effect="plain"
