@@ -11,17 +11,20 @@ class GithubCiResult(SchemaBase):
 
     name: str = Field(min_length=1, max_length=255, description='检查名称')
     status: Literal['queued', 'in_progress', 'completed'] = Field(description='检查状态')
-    conclusion: Literal[
-        'action_required',
-        'cancelled',
-        'failure',
-        'neutral',
-        'skipped',
-        'stale',
-        'startup_failure',
-        'success',
-        'timed_out',
-    ] | None = Field(None, description='检查结论，未完成时为空')
+    conclusion: (
+        Literal[
+            'action_required',
+            'cancelled',
+            'failure',
+            'neutral',
+            'skipped',
+            'stale',
+            'startup_failure',
+            'success',
+            'timed_out',
+        ]
+        | None
+    ) = Field(None, description='检查结论，未完成时为空')
     details_url: HttpUrl | None = Field(None, description='检查详情地址')
 
 
@@ -78,3 +81,39 @@ class GetCodeReviewTaskDetail(SchemaBase):
     ci_results: list[GithubCiResult] = Field(description='已有 CI 检查结果')
     status: str = Field(description='任务状态')
     created_time: datetime = Field(description='创建时间')
+
+
+class CodeReviewSuggestion(SchemaBase):
+    """单条代码审查建议。"""
+
+    problem_and_impact: str
+    code_location: str
+    evidence: str
+    recommendation: str
+    conclusion: Literal['supported', 'needs_human_verification']
+
+
+class CodeReviewReport(SchemaBase):
+    """Agent 结构化审查报告。"""
+
+    commit_sha: str
+    suggestions: list[CodeReviewSuggestion] = Field(default_factory=list)
+
+
+class DispatchCodeReviewTaskResult(SchemaBase):
+    """代码审查任务派发结果。"""
+
+    task_id: str
+    dispatched: bool
+
+
+class CodeReviewTaskExecutionDetail(GetCodeReviewTaskDetail):
+    """包含执行结果和用量汇总的任务详情。"""
+
+    report: CodeReviewReport | None = None
+    failure_reason: str | None = None
+    started_time: datetime | None = None
+    finished_time: datetime | None = None
+    duration_ms: int | None = None
+    attempts: list[dict[str, object]] = Field(default_factory=list)
+    usage: dict[str, int | None] = Field(default_factory=dict)

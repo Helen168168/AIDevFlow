@@ -279,6 +279,19 @@ class Settings(BaseSettings):
     CELERY_REDIS_PREFIX: str = 'fba:celery'
     CELERY_TASK_MAX_RETRIES: int = 5
 
+    # 代码审查 Worker / Agent
+    CODE_REVIEW_AGENT_MODE: Literal['mock', 'openai'] = 'mock'
+    CODE_REVIEW_MODEL: str = 'gpt-5-mini'
+    CODE_REVIEW_INSTRUCTION_VERSION: str = 'v1'
+    CODE_REVIEW_RULE_PATHS: list[str] = ['docs/standards', 'docs/architecture']
+    CODE_REVIEW_TOOL_MAX_CALLS: int = 5
+    CODE_REVIEW_TOOL_RESULT_MAX_CHARS: int = 8000
+    CODE_REVIEW_MODEL_TIMEOUT_SECONDS: int = 120
+    CODE_REVIEW_TASK_TIMEOUT_SECONDS: int = 180
+    CODE_REVIEW_RUNNING_STALE_SECONDS: int = 900
+    OPENAI_BASE_URL: str = 'https://api.openai.com/v1'
+    OPENAI_API_KEY: str = ''
+
     ##################################################
     # [ Plugin ] oauth2
     ##################################################

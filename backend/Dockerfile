@@ -42,12 +42,12 @@ COPY --from=builder /fba /fba
 
 COPY --from=builder /usr/local /usr/local
 
-COPY deploy/backend/supervisor/supervisord.conf /etc/supervisor/supervisord.conf
+COPY deploy/supervisor/supervisord.conf /etc/supervisor/supervisord.conf
 
 # === FastAPI server image ===
 FROM base_server AS fba_server
 
-COPY deploy/backend/supervisor/fba_server.conf /etc/supervisor/conf.d/
+COPY deploy/supervisor/fba_server.conf /etc/supervisor/conf.d/
 
 RUN mkdir -p /var/log/fba
 
@@ -58,7 +58,7 @@ CMD ["supervisord", "-c", "/etc/supervisor/supervisord.conf"]
 # === Celery Worker image ===
 FROM base_server AS fba_celery_worker
 
-COPY deploy/backend/supervisor/fba_celery_worker.conf /etc/supervisor/conf.d/
+COPY deploy/supervisor/fba_celery_worker.conf /etc/supervisor/conf.d/
 
 RUN mkdir -p /var/log/fba
 
@@ -67,7 +67,7 @@ CMD ["supervisord", "-c", "/etc/supervisor/supervisord.conf"]
 # === Celery Beat image ===
 FROM base_server AS fba_celery_beat
 
-COPY deploy/backend/supervisor/fba_celery_beat.conf /etc/supervisor/conf.d/
+COPY deploy/supervisor/fba_celery_beat.conf /etc/supervisor/conf.d/
 
 RUN mkdir -p /var/log/fba
 
@@ -76,7 +76,7 @@ CMD ["supervisord", "-c", "/etc/supervisor/supervisord.conf"]
 # === Celery Flower image ===
 FROM base_server AS fba_celery_flower
 
-COPY deploy/backend/supervisor/fba_celery_flower.conf /etc/supervisor/conf.d/
+COPY deploy/supervisor/fba_celery_flower.conf /etc/supervisor/conf.d/
 
 RUN mkdir -p /var/log/fba
 

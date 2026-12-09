@@ -1,12 +1,15 @@
 import asyncio
-from unittest.mock import AsyncMock
+
+from unittest.mock import AsyncMock, patch
 
 import pytest
 
 from pydantic import ValidationError
 
 from backend.app.code_review.crud.crud_task import code_review_task_dao
+from backend.app.code_review.model import CodeReviewTask
 from backend.app.code_review.schema.task import CreateCodeReviewTaskParam
+from backend.app.code_review.service.task_service import code_review_task_service
 
 
 def build_task_param() -> CreateCodeReviewTaskParam:
@@ -72,3 +75,30 @@ def test_task_list_orders_latest_first() -> None:
 
     assert 'code_review_task.deleted' in sql
     assert 'ORDER BY code_review_task.created_time DESC' in sql
+
+
+def test_task_list_transforms_orm_rows_before_pagination_serialization() -> None:
+    db = AsyncMock()
+    task = CodeReviewTask(
+        repository='openai/aidevflow',
+        pull_request_number=12,
+        commit_sha='a' * 40,
+        commit_message='feat: add code push records',
+        diff='diff content',
+        ci_results=[],
+    )
+    task.id = 1
+
+    with (
+        patch.object(code_review_task_dao, 'get_select', AsyncMock(return_value='statement')),
+        patch(
+            'backend.app.code_review.service.task_service.paging_data',
+            AsyncMock(return_value={'items': []}),
+        ) as paging_mock,
+    ):
+        asyncio.run(code_review_task_service.get_list(db=db))
+
+    transformer = paging_mock.await_args.kwargs['transformer']
+    item = transformer([task])[0]
+    assert item.task_id == task.task_id
+    assert 'attempts' not in item.model_dump()
