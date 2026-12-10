@@ -65,7 +65,9 @@ async function logout(): Promise<void> {
           :to="item.path"
           :class="{
             active:
-              route.path === item.path || (item.path === '/' && route.path === '/architectures'),
+              route.path === item.path ||
+              (item.path === '/' && route.path === '/architectures') ||
+              (item.path === '/code-review' && route.path.startsWith('/code-review/')),
           }"
         >
           {{ item.title }}

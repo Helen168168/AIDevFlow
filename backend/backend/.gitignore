@@ -2,6 +2,8 @@ __pycache__/
 .env
 alembic/versions/*
 !alembic/versions/2026-12-09-14_00_00-b2c3d4e5f6a7_add_code_review_execution.py
+!alembic/versions/2026-12-10-10_00_00-c3d4e5f6a7b8_add_code_review_batch_executions.py
+!alembic/versions/2026-12-10-18_00_00-d4e5f6a7b8c9_add_token_usage.py
 static/media/
 static/ai_buddy/
 *.log

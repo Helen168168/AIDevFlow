@@ -74,6 +74,11 @@ class CodeReviewAttempt(Base):
     started_time: Mapped[datetime] = mapped_column(sa.DateTime(timezone=True), comment='开始时间')
     status: Mapped[str] = mapped_column(sa.String(32), default='running', comment='执行状态')
     tool_calls: Mapped[list[dict[str, object]]] = mapped_column(JSONB, default_factory=list, comment='工具调用轨迹')
+    batch_executions: Mapped[list[dict[str, object]]] = mapped_column(
+        JSONB,
+        default_factory=list,
+        comment='审查批次执行轨迹',
+    )
     failure_reason: Mapped[str | None] = mapped_column(sa.Text, default=None, comment='失败原因')
     finished_time: Mapped[datetime | None] = mapped_column(sa.DateTime(timezone=True), default=None, comment='结束时间')
     duration_ms: Mapped[int | None] = mapped_column(sa.BigInteger, default=None, comment='执行耗时（毫秒）')

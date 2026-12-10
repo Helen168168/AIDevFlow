@@ -3,6 +3,7 @@ import json
 import time
 
 from dataclasses import dataclass, field
+from typing import Awaitable, Callable
 
 from backend.app.code_review.model import CodeReviewTask
 from backend.app.code_review.schema.task import (
@@ -107,7 +108,11 @@ class CodeReviewAgentService:
     """运行模拟审查或基于 LangChain 的真实审查 Agent。"""
 
     @staticmethod
-    async def run(task: CodeReviewTask) -> AgentResult:
+    async def run(
+        task: CodeReviewTask,
+        *,
+        batch_progress: Callable[[list[dict[str, object]]], Awaitable[None]] | None = None,
+    ) -> AgentResult:
         prepared = diff_preparation_service.prepare(
             task.diff,
             max_tokens=settings.CODE_REVIEW_DIFF_BATCH_MAX_TOKENS,
@@ -119,7 +124,26 @@ class CodeReviewAgentService:
         unreviewed_files = [
             UnreviewedCodeReviewFile(path=item.path, reason=item.reason) for item in prepared.unreviewed_files
         ]
+        batch_executions = [
+            {
+                'batch_number': index,
+                'side': batch.side,
+                'files': list(batch.line_ranges),
+                'estimated_input_tokens': batch.input_tokens + settings.CODE_REVIEW_BATCH_REQUEST_OVERHEAD_TOKENS,
+                'status': 'not_started',
+                'duration_ms': None,
+                'error': None,
+            }
+            for index, batch in enumerate(prepared.batches, start=1)
+        ]
+        if batch_progress is not None:
+            await batch_progress(batch_executions)
         if settings.CODE_REVIEW_AGENT_MODE == 'mock':
+            for execution in batch_executions:
+                execution['status'] = 'completed'
+                execution['duration_ms'] = 0
+            if batch_progress is not None:
+                await batch_progress(batch_executions)
             return AgentResult(
                 report=CodeReviewReport(
                     commit_sha=task.commit_sha,
@@ -139,13 +163,22 @@ class CodeReviewAgentService:
         reviewed_paths: list[str] = []
         consumed_tokens = 0
         for batch_number, batch in enumerate(prepared.batches, start=1):
+            execution = batch_executions[batch_number - 1]
             request_tokens = batch.input_tokens + settings.CODE_REVIEW_BATCH_REQUEST_OVERHEAD_TOKENS
             if consumed_tokens + request_tokens > settings.CODE_REVIEW_TASK_MAX_INPUT_TOKENS:
+                execution['error'] = '任务输入预算已用尽'
+                if batch_progress is not None:
+                    await batch_progress(batch_executions)
                 unreviewed_files.extend(
                     UnreviewedCodeReviewFile(path=path, reason='任务输入预算已用尽') for path in batch.paths
                 )
                 continue
             consumed_tokens += request_tokens
+            execution['status'] = 'running'
+            execution['error'] = None
+            if batch_progress is not None:
+                await batch_progress(batch_executions)
+            batch_started = time.perf_counter()
             try:
                 batch_result = await CodeReviewAgentService._run_openai(
                     task,
@@ -155,12 +188,21 @@ class CodeReviewAgentService:
                     batch_count=len(prepared.batches),
                 )
             except AgentExecutionError as exc:
+                execution['status'] = 'failed'
+                execution['duration_ms'] = round((time.perf_counter() - batch_started) * 1000)
+                execution['error'] = str(exc)
+                if batch_progress is not None:
+                    await batch_progress(batch_executions)
                 model_calls.append(exc.model_usage)
                 tool_calls.extend(exc.tool_calls)
                 unreviewed_files.extend(
                     UnreviewedCodeReviewFile(path=path, reason=f'批次执行失败: {exc}') for path in batch.paths
                 )
                 continue
+            execution['status'] = 'completed'
+            execution['duration_ms'] = round((time.perf_counter() - batch_started) * 1000)
+            if batch_progress is not None:
+                await batch_progress(batch_executions)
             suggestions.extend(batch_result.report.suggestions)
             tool_calls.extend(batch_result.tool_calls)
             model_calls.extend(batch_result.model_calls)

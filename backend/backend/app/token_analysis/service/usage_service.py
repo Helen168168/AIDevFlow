@@ -1,0 +1,121 @@
+import json
+import os
+
+from datetime import datetime
+from pathlib import Path
+
+from sqlalchemy import select
+from sqlalchemy.dialects.postgresql import insert
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from backend.app.token_analysis.model import TokenUsage
+from backend.app.token_analysis.schema.usage import TokenAnalysisData, TokenCall
+from backend.utils.timezone import timezone
+
+
+class TokenUsageService:
+    """Incrementally import Codex usage records and return the persisted view."""
+
+    @staticmethod
+    def _workspace_root() -> Path:
+        configured = os.getenv('TOKEN_ANALYTICS_WORKSPACE_ROOT')
+        return Path(configured).resolve() if configured else Path(__file__).resolve().parents[5]
+
+    @staticmethod
+    def _codex_home() -> Path:
+        return Path(os.getenv('CODEX_HOME', Path.home() / '.codex'))
+
+    @staticmethod
+    def _thread_names(codex_home: Path) -> dict[str, str]:
+        result: dict[str, str] = {}
+        index_path = codex_home / 'session_index.jsonl'
+        if not index_path.exists():
+            return result
+        for line in index_path.read_text(encoding='utf-8').splitlines():
+            try:
+                item = json.loads(line)
+                if item.get('id') and item.get('thread_name'):
+                    result[item['id']] = item['thread_name']
+            except (json.JSONDecodeError, OSError):
+                continue
+        return result
+
+    def _collect(self) -> list[dict[str, object]]:
+        workspace = self._workspace_root()
+        codex_home = self._codex_home()
+        names = self._thread_names(codex_home)
+        collected: list[dict[str, object]] = []
+        for session_path in (codex_home / 'sessions').glob('**/*.jsonl'):
+            try:
+                records = []
+                cwd = ''
+                for line in session_path.read_text(encoding='utf-8').splitlines():
+                    try:
+                        record = json.loads(line)
+                    except json.JSONDecodeError:
+                        continue
+                    records.append(record)
+                    if record.get('type') == 'session_meta':
+                        cwd = str(record.get('payload', {}).get('cwd', ''))
+                if not cwd or Path(cwd).resolve() != workspace:
+                    continue
+                for record in records:
+                    if record.get('type') != 'token_usage_record':
+                        continue
+                    payload = record.get('payload') or {}
+                    usage = payload.get('usage')
+                    call_id = payload.get('response_id')
+                    if not call_id or not isinstance(usage, dict):
+                        continue
+                    occurred_at = datetime.fromisoformat(record['timestamp'].replace('Z', '+00:00'))
+                    collected.append({
+                        'provider_call_id': call_id,
+                        'project_id': workspace.name,
+                        'project_name': workspace.name,
+                        'task_id': payload.get('turn_id'),
+                        'task_name': names.get(payload.get('thread_id', ''))
+                        or names.get(payload.get('session_id', '')),
+                        'model': payload.get('model') or '未知',
+                        'input_tokens': usage.get('input_tokens'),
+                        'output_tokens': usage.get('output_tokens'),
+                        'cached_input_tokens': usage.get('cached_input_tokens'),
+                        'cache_included_in_input': True,
+                        'occurred_at': occurred_at,
+                    })
+            except OSError:
+                continue
+        return collected
+
+    async def sync_and_get(self, db: AsyncSession) -> TokenAnalysisData:
+        collected = self._collect()
+        unique = {str(item['provider_call_id']): item for item in collected}
+        if unique:
+            insert_statement = insert(TokenUsage).values(list(unique.values()))
+            statement = insert_statement.on_conflict_do_update(
+                index_elements=['provider_call_id'],
+                set_={
+                    key: getattr(insert_statement.excluded, key)
+                    for key in next(iter(unique.values()))
+                    if key != 'provider_call_id'
+                },
+            )
+            await db.execute(statement)
+            await db.commit()
+        rows = (await db.scalars(select(TokenUsage).order_by(TokenUsage.occurred_at.desc()))).all()
+        calls = [TokenCall(
+            id=row.provider_call_id, providerCallId=row.provider_call_id,
+            projectId=row.project_id, projectName=row.project_name,
+            taskId=row.task_id, taskName=row.task_name, model=row.model,
+            inputTokens=row.input_tokens, outputTokens=row.output_tokens,
+            cachedInputTokens=row.cached_input_tokens,
+            cacheIncludedInInput=row.cache_included_in_input, strategy=row.strategy,
+            experimentId=row.experiment_id, retryOf=row.retry_of,
+            durationSeconds=row.duration_seconds, createdAt=row.occurred_at,
+        ) for row in rows]
+        return TokenAnalysisData(
+            generatedAt=timezone.now(), importedCount=len(collected),
+            duplicateCount=len(collected) - len(unique), calls=calls,
+        )
+
+
+token_usage_service = TokenUsageService()

@@ -338,3 +338,19 @@ services:
       - ./deploy/grafana/fba_datasource.yml:/etc/grafana/provisioning/datasources/fba_datasource.yml
     networks:
       - fba_network
+  # Jaeger 链路追踪服务
+  jaeger:
+    image: jaegertracing/all-in-one:latest
+    container_name: jaeger
+    restart: always
+    ports:
+      - "16686:16686"   # Jaeger Web UI 界面端口
+      - "4317:4317"     # OTLP gRPC 端口 (FastAPI 发送数据用这个)
+      - "4318:4318"     # OTLP HTTP 端口 (备用)
+    environment:
+      # 关键配置：显式开启 OTLP 接收功能，否则可能收不到数据
+      - COLLECTOR_OTLP_ENABLED=true
+    networks:
+      - fba_network
+
+

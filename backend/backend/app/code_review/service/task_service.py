@@ -79,6 +79,7 @@ class CodeReviewTaskService:
                     'model': attempt.model,
                     'instruction_version': attempt.instruction_version,
                     'tool_calls': attempt.tool_calls,
+                    'batch_executions': attempt.batch_executions,
                     'failure_reason': attempt.failure_reason,
                     'started_time': attempt.started_time,
                     'finished_time': attempt.finished_time,

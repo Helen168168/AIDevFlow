@@ -96,6 +96,8 @@ def test_large_hunk_is_split_with_reconstructed_line_ranges() -> None:
     headers = [line for batch in prepared.batches for line in batch.content.splitlines() if line.startswith('@@ ')]
     assert headers[0].startswith('@@ -10,')
     assert any('+20,' not in header for header in headers[1:])
+    assert prepared.batches[0].line_ranges[0]['path'] == 'backend/backend/app/a.py'
+    assert prepared.batches[0].line_ranges[0]['new_lines'].startswith('20')
     assert not prepared.unreviewed_files
 
 
@@ -135,3 +137,25 @@ def test_report_validation_rejects_location_outside_diff() -> None:
         assert '不属于本次差异' in str(exc)
     else:
         raise AssertionError('应拒绝差异外的代码位置')
+
+
+def test_mock_agent_records_planned_and_completed_batches() -> None:
+    task = build_model_task()
+    task.diff = (
+        'diff --git a/frontend/src/app.ts b/frontend/src/app.ts\n'
+        '@@ -1 +1 @@\n-old\n+new\n'
+    )
+    snapshots: list[list[dict[str, object]]] = []
+
+    async def record(batch_executions: list[dict[str, object]]) -> None:
+        snapshots.append([dict(item) for item in batch_executions])
+
+    asyncio.run(code_review_agent_service.run(task, batch_progress=record))
+
+    assert snapshots[0][0]['status'] == 'not_started'
+    assert snapshots[-1][0]['status'] == 'completed'
+    assert snapshots[-1][0]['side'] == 'frontend'
+    assert snapshots[-1][0]['estimated_input_tokens']
+    assert snapshots[-1][0]['files'] == [
+        {'path': 'frontend/src/app.ts', 'old_lines': '1', 'new_lines': '1'}
+    ]

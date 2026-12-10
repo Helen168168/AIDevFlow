@@ -8,7 +8,7 @@ from pydantic import ValidationError
 
 from backend.app.code_review.crud.crud_task import code_review_task_dao
 from backend.app.code_review.model import CodeReviewTask
-from backend.app.code_review.schema.task import CreateCodeReviewTaskParam
+from backend.app.code_review.schema.task import CodeReviewTaskExecutionDetail, CreateCodeReviewTaskParam
 from backend.app.code_review.service.task_service import code_review_task_service
 
 
@@ -102,3 +102,44 @@ def test_task_list_transforms_orm_rows_before_pagination_serialization() -> None
     item = transformer([task])[0]
     assert item.task_id == task.task_id
     assert 'attempts' not in item.model_dump()
+
+
+def test_execution_detail_contract_includes_batch_data() -> None:
+    detail = CodeReviewTaskExecutionDetail.model_validate({
+        'id': 1,
+        'task_id': 'task-id',
+        'repository': 'openai/aidevflow',
+        'pull_request_number': 12,
+        'commit_sha': 'a' * 40,
+        'commit_message': 'feat: add code push records',
+        'ci_results': [],
+        'status': 'failed',
+        'created_time': '2026-12-10T04:53:02Z',
+        'failure_reason': '模型调用超时',
+        'attempts': [{
+            'attempt_number': 1,
+            'status': 'failed',
+            'model': 'test-model',
+            'instruction_version': 'v1',
+            'tool_calls': [],
+            'batch_executions': [{
+                'batch_number': 1,
+                'side': 'backend',
+                'files': [{'path': 'backend/app.py', 'old_lines': '1-3', 'new_lines': '1-4'}],
+                'estimated_input_tokens': 128,
+                'status': 'failed',
+                'duration_ms': 120_000,
+                'error': '模型调用超时',
+            }],
+            'failure_reason': '模型调用超时',
+            'started_time': '2026-12-10T04:53:03Z',
+            'finished_time': '2026-12-10T04:55:03Z',
+            'duration_ms': 120_000,
+        }],
+        'usage': {'model_duration_ms': 120_000},
+    })
+
+    batch = detail.attempts[0].batch_executions[0]
+    assert batch.files[0].path == 'backend/app.py'
+    assert batch.status == 'failed'
+    assert detail.usage.model_duration_ms == 120_000

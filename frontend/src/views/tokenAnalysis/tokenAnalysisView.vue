@@ -1,15 +1,44 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
-import tokenData from 'virtual:token-analysis-data'
+import { computed, onMounted, onUnmounted, reactive, ref, watch } from 'vue'
 
+import { getTokenAnalysis, type TokenAnalysisData } from '@/api/tokenAnalysis'
 import AppShell from '@/components/appShell/AppShell.vue'
 import { useAuthStore } from '@/stores/auth'
 
 import { summarizeTokenUsage } from './tokenAnalysis'
 
 type TabName = 'overview' | 'context' | 'tasks' | 'experiment'
-type ModelCall = (typeof tokenData.calls)[number]
-type ContextFile = (typeof tokenData.files)[number]
+type ModelCall = TokenAnalysisData['calls'][number]
+type ContextFile = TokenAnalysisData['files'][number]
+
+const tokenData = reactive<TokenAnalysisData>({
+  generatedAt: '',
+  source: '正在同步数据库',
+  importedCount: 0,
+  duplicateCount: 0,
+  calls: [],
+  files: [],
+})
+let refreshTimer: number | undefined
+let refreshing = false
+
+const refreshTokenData = async () => {
+  if (refreshing) {
+    return
+  }
+  refreshing = true
+  try {
+    Object.assign(tokenData, await getTokenAnalysis())
+  } finally {
+    refreshing = false
+  }
+}
+
+onMounted(() => {
+  void refreshTokenData()
+  refreshTimer = globalThis.setInterval(() => void refreshTokenData(), 15_000)
+})
+onUnmounted(() => refreshTimer && globalThis.clearInterval(refreshTimer))
 
 const activeTab = ref<TabName>('overview')
 const loadedTabs = ref<Set<TabName>>(new Set(['overview']))

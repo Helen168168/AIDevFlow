@@ -45,7 +45,10 @@ class CodeReviewExecutionService:
     @staticmethod
     async def succeed(db: AsyncSession, task: CodeReviewTask, attempt: CodeReviewAttempt, result: AgentResult) -> None:
         task = await db.merge(task)
-        attempt = await db.merge(attempt)
+        persisted_attempt = await db.get(CodeReviewAttempt, attempt.id)
+        if persisted_attempt is None:
+            raise RuntimeError('代码审查执行记录不存在')
+        attempt = persisted_attempt
         finished_time = timezone.now()
         duration_ms = round((finished_time - attempt.started_time).total_seconds() * 1000)
         attempt.status = 'succeeded'
@@ -89,8 +92,27 @@ class CodeReviewExecutionService:
             attempt.tool_calls = tool_calls or []
             attempt.finished_time = finished_time
             attempt.duration_ms = round((finished_time - attempt.started_time).total_seconds() * 1000)
+            batch_executions = [dict(item) for item in attempt.batch_executions]
+            for batch in batch_executions:
+                if batch.get('status') == 'running':
+                    batch['status'] = 'failed'
+                    batch['duration_ms'] = attempt.duration_ms
+                    batch['error'] = reason
+            attempt.batch_executions = batch_executions
             if usage is not None:
                 db.add(CodeReviewExecutionService._model_call(attempt.id, usage))
+
+    @staticmethod
+    async def save_batch_executions(
+        db: AsyncSession,
+        attempt_id: int,
+        batch_executions: list[dict[str, object]],
+    ) -> None:
+        await db.execute(
+            update(CodeReviewAttempt)
+            .where(CodeReviewAttempt.id == attempt_id, CodeReviewAttempt.status == 'running')
+            .values(batch_executions=batch_executions)
+        )
 
     @staticmethod
     async def reset_failed(db: AsyncSession, task_id: str) -> bool:

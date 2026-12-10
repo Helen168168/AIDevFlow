@@ -24,9 +24,14 @@ async def execute_code_review(task_id: str) -> dict[str, object]:
         return {'task_id': task_id, 'skipped': True}
 
     task, attempt = claimed
+
+    async def save_batch_progress(batch_executions: list[dict[str, object]]) -> None:
+        async with async_db_session.begin() as db:
+            await code_review_execution_service.save_batch_executions(db, attempt.id, batch_executions)
+
     try:
         async with asyncio.timeout(settings.CODE_REVIEW_TASK_TIMEOUT_SECONDS):
-            result = await code_review_agent_service.run(task)
+            result = await code_review_agent_service.run(task, batch_progress=save_batch_progress)
         try:
             code_review_agent_service.validate(task, result)
         except ValueError as exc:

@@ -130,6 +130,51 @@ class DispatchCodeReviewTaskResult(SchemaBase):
     dispatched: bool
 
 
+class CodeReviewBatchFile(SchemaBase):
+    """A file and its changed line range in one review batch."""
+
+    path: str
+    old_lines: str
+    new_lines: str
+
+
+class CodeReviewBatchExecution(SchemaBase):
+    """Observable execution state for one diff review batch."""
+
+    batch_number: int
+    side: Literal['frontend', 'backend']
+    files: list[CodeReviewBatchFile] = Field(default_factory=list)
+    estimated_input_tokens: int
+    status: Literal['not_started', 'running', 'completed', 'failed']
+    duration_ms: int | None = None
+    error: str | None = None
+
+
+class CodeReviewAttemptDetail(SchemaBase):
+    """One task attempt shown in the execution detail drawer."""
+
+    attempt_number: int
+    status: str
+    model: str
+    instruction_version: str
+    tool_calls: list[dict[str, object]] = Field(default_factory=list)
+    batch_executions: list[CodeReviewBatchExecution] = Field(default_factory=list)
+    failure_reason: str | None = None
+    started_time: datetime
+    finished_time: datetime | None = None
+    duration_ms: int | None = None
+
+
+class CodeReviewUsage(SchemaBase):
+    """Aggregated model usage for all attempts of a review task."""
+
+    input_tokens: int | None = None
+    output_tokens: int | None = None
+    cache_read_tokens: int | None = None
+    cache_write_tokens: int | None = None
+    model_duration_ms: int | None = None
+
+
 class CodeReviewTaskExecutionDetail(GetCodeReviewTaskDetail):
     """包含执行结果和用量汇总的任务详情。"""
 
@@ -138,5 +183,5 @@ class CodeReviewTaskExecutionDetail(GetCodeReviewTaskDetail):
     started_time: datetime | None = None
     finished_time: datetime | None = None
     duration_ms: int | None = None
-    attempts: list[dict[str, object]] = Field(default_factory=list)
-    usage: dict[str, int | None] = Field(default_factory=dict)
+    attempts: list[CodeReviewAttemptDetail] = Field(default_factory=list)
+    usage: CodeReviewUsage = Field(default_factory=CodeReviewUsage)

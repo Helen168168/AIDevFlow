@@ -21,6 +21,7 @@ class DiffBatch:
     side: ReviewSide
     content: str
     paths: tuple[str, ...]
+    line_ranges: tuple[dict[str, str], ...]
     input_tokens: int
 
 
@@ -205,14 +206,64 @@ class DiffPreparationService:
         for path, content in units:
             content_tokens = count_tokens(content)
             if contents and tokens + content_tokens > max_tokens:
-                batches.append(DiffBatch(side, ''.join(contents), tuple(dict.fromkeys(paths)), tokens))
+                batch_content = ''.join(contents)
+                batches.append(
+                    DiffBatch(
+                        side,
+                        batch_content,
+                        tuple(dict.fromkeys(paths)),
+                        DiffPreparationService._line_ranges(batch_content),
+                        tokens,
+                    )
+                )
                 contents, paths, tokens = [], [], 0
             contents.append(content)
             paths.append(path)
             tokens += content_tokens
         if contents:
-            batches.append(DiffBatch(side, ''.join(contents), tuple(dict.fromkeys(paths)), tokens))
+            batch_content = ''.join(contents)
+            batches.append(
+                DiffBatch(
+                    side,
+                    batch_content,
+                    tuple(dict.fromkeys(paths)),
+                    DiffPreparationService._line_ranges(batch_content),
+                    tokens,
+                )
+            )
         return batches
+
+    @classmethod
+    def _line_ranges(cls, content: str) -> tuple[dict[str, str], ...]:
+        ranges: list[dict[str, str]] = []
+        for path, section in cls._split_files(content):
+            old_starts: list[int] = []
+            old_ends: list[int] = []
+            new_starts: list[int] = []
+            new_ends: list[int] = []
+            for line in section.splitlines():
+                match = cls._HUNK_HEADER.match(line)
+                if match is None:
+                    continue
+                old_start, old_count = int(match.group(1)), int(match.group(2) or 1)
+                new_start, new_count = int(match.group(3)), int(match.group(4) or 1)
+                old_starts.append(old_start)
+                old_ends.append(old_start + max(old_count, 1) - 1)
+                new_starts.append(new_start)
+                new_ends.append(new_start + max(new_count, 1) - 1)
+            ranges.append({
+                'path': path,
+                'old_lines': cls._format_range(old_starts, old_ends),
+                'new_lines': cls._format_range(new_starts, new_ends),
+            })
+        return tuple(ranges)
+
+    @staticmethod
+    def _format_range(starts: list[int], ends: list[int]) -> str:
+        if not starts:
+            return '—'
+        start, end = min(starts), max(ends)
+        return str(start) if start == end else f'{start}-{end}'
 
     @staticmethod
     @lru_cache(maxsize=16)

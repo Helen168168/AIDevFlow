@@ -32,6 +32,18 @@ export const constantRoutes: RouteRecordRaw[] = [
     meta: { title: '代码审查', requiresAuth: true },
   },
   {
+    path: '/code-review/:taskId',
+    name: 'code-review-detail',
+    component: () => import('@/views/codeReview/codeReviewDetailView.vue'),
+    meta: { title: '代码审查详情', requiresAuth: true, hidden: true },
+  },
+  {
+    path: '/code-review/:taskId',
+    name: 'code-review-detail',
+    component: () => import('@/views/codeReview/codeReviewDetailView.vue'),
+    meta: { title: '代码审查详情', requiresAuth: true, hidden: true },
+  },
+  {
     path: '/login',
     name: 'login',
     component: () => import('@/views/login/loginView.vue'),

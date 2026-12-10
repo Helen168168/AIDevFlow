@@ -1,6 +1,7 @@
 from fastapi import APIRouter, status
 
 from backend.app.code_review.schema.task import (
+    CodeReviewTaskExecutionDetail,
     CreateCodeReviewTaskParam,
     CreateCodeReviewTaskResult,
     DispatchCodeReviewTaskResult,
@@ -49,7 +50,10 @@ async def create_code_review_task(
 
 
 @router.get('/{task_id}', summary='获取代码审查执行详情', dependencies=[DependsJwtAuth])
-async def get_code_review_task_detail(task_id: str, db: CurrentSession) -> ResponseSchemaModel[dict[str, object]]:
+async def get_code_review_task_detail(
+    task_id: str,
+    db: CurrentSession,
+) -> ResponseSchemaModel[CodeReviewTaskExecutionDetail]:
     detail = await code_review_task_service.get_execution_detail(db=db, task_id=task_id)
     if detail is None:
         raise errors.NotFoundError(msg='代码审查任务不存在')

@@ -15,7 +15,7 @@ export default tseslint.config(
   // 1. 忽略目录
   // ==========================================
   {
-    ignores: ['dist/**', 'coverage/**', 'node_modules/**'],
+    ignores: ['dist/**', 'coverage/**', '**/*.md', 'node_modules/**'],
   },
 
   // ==========================================
