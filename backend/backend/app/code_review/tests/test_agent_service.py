@@ -36,37 +36,80 @@ def test_mock_agent_returns_report_for_original_commit() -> None:
     assert result.model_calls[0].model == 'mock'
 
 
-def test_diff_preparation_skips_artifacts_but_keeps_source_tests_and_ci() -> None:
+def test_diff_preparation_keeps_only_documented_frontend_and_backend_scope() -> None:
     diff = ''.join([
         'diff --git a/dist/app.js b/dist/app.js\n+generated bundle\n',
         'diff --git a/assets/logo.png b/assets/logo.png\n+Binary files differ\n',
-        'diff --git a/src/app.py b/src/app.py\n@@ -1 +1 @@\n-old\n+new\n',
-        'diff --git a/tests/test_app.py b/tests/test_app.py\n@@ -1 +1 @@\n-old\n+new\n',
+        'diff --git a/frontend/src/app.ts b/frontend/src/app.ts\n@@ -1 +1 @@\n-old\n+new\n',
+        'diff --git a/backend/backend/app/demo.py b/backend/backend/app/demo.py\n@@ -1 +1 @@\n-old\n+new\n',
         'diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml\n@@ -1 +1 @@\n-old\n+new\n',
     ])
 
     prepared = diff_preparation_service.prepare(diff, max_tokens=1000, model='gpt-5-mini')
 
-    assert len(prepared.batches) == 1
-    assert 'src/app.py' in prepared.batches[0]
-    assert 'tests/test_app.py' in prepared.batches[0]
-    assert '.github/workflows/ci.yml' in prepared.batches[0]
-    assert [(item.path, item.reason) for item in prepared.skipped_files] == [
-        ('dist/app.js', 'build artifact directory'),
-        ('assets/logo.png', 'binary file'),
-    ]
+    assert [batch.side for batch in prepared.batches] == ['frontend', 'backend']
+    assert 'frontend/src/app.ts' in prepared.batches[0].content
+    assert 'backend/backend/app/demo.py' in prepared.batches[1].content
+    assert {item.path for item in prepared.skipped_files} == {
+        'dist/app.js', 'assets/logo.png', '.github/workflows/ci.yml'
+    }
 
 
 def test_diff_preparation_splits_batches_by_token_budget() -> None:
     diff = ''.join(
-        f'diff --git a/src/file{index}.py b/src/file{index}.py\n@@ -1 +1 @@\n-old\n+{"new " * 40}\n'
+        f'diff --git a/backend/backend/app/file{index}.py b/backend/backend/app/file{index}.py\n'
+        f'@@ -1 +1 @@\n-old\n+{"new " * 10}\n'
         for index in range(3)
     )
 
-    prepared = diff_preparation_service.prepare(diff, max_tokens=80, model='gpt-5-mini')
+    prepared = diff_preparation_service.prepare(diff, max_tokens=180, model='gpt-5-mini')
 
     assert len(prepared.batches) >= 2
-    assert all(batch.startswith('diff --git ') for batch in prepared.batches)
+    assert all(batch.content.startswith('diff --git ') for batch in prepared.batches)
+    assert all(batch.side == 'backend' for batch in prepared.batches)
+
+
+def test_diff_preparation_never_mixes_frontend_and_backend() -> None:
+    diff = ''.join([
+        'diff --git a/backend/backend/app/a.py b/backend/backend/app/a.py\n@@ -1 +1 @@\n-a\n+b\n',
+        'diff --git a/frontend/src/a.ts b/frontend/src/a.ts\n@@ -1 +1 @@\n-a\n+b\n',
+    ])
+
+    prepared = diff_preparation_service.prepare(diff, max_tokens=1000, model='gpt-5-mini')
+
+    assert len(prepared.batches) == 2
+    assert 'backend/' not in prepared.batches[0].content
+    assert 'frontend/' not in prepared.batches[1].content
+
+
+def test_large_hunk_is_split_with_reconstructed_line_ranges() -> None:
+    body = ''.join(f' line {index}\n' for index in range(20))
+    diff = (
+        'diff --git a/backend/backend/app/a.py b/backend/backend/app/a.py\n'
+        '--- a/backend/backend/app/a.py\n+++ b/backend/backend/app/a.py\n'
+        f'@@ -10,20 +20,20 @@ def demo():\n{body}'
+    )
+
+    prepared = diff_preparation_service.prepare(diff, max_tokens=200, model='gpt-5-mini')
+
+    assert len(prepared.batches) > 1
+    headers = [line for batch in prepared.batches for line in batch.content.splitlines() if line.startswith('@@ ')]
+    assert headers[0].startswith('@@ -10,')
+    assert any('+20,' not in header for header in headers[1:])
+    assert not prepared.unreviewed_files
+
+
+def test_oversized_single_line_is_recorded_as_unreviewed_without_fragmenting_it() -> None:
+    huge_line = '+' + ('x' * 1000) + '\n'
+    diff = (
+        'diff --git a/frontend/src/a.ts b/frontend/src/a.ts\n'
+        '@@ -1,1 +1,1 @@\n-old\n' + huge_line
+    )
+
+    prepared = diff_preparation_service.prepare(diff, max_tokens=150, model='gpt-5-mini')
+
+    assert prepared.unreviewed_files[0].path == 'frontend/src/a.ts'
+    assert all(huge_line not in batch.content for batch in prepared.batches)
 
 
 def test_report_validation_rejects_location_outside_diff() -> None:

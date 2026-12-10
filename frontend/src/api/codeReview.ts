@@ -30,6 +30,9 @@ export interface CodeReviewSuggestion {
 export interface CodeReviewReport {
   commit_sha: string
   suggestions: CodeReviewSuggestion[]
+  reviewed_files: Array<{ path: string }>
+  skipped_files: Array<{ path: string; reason: string }>
+  unreviewed_files: Array<{ path: string; reason: string }>
 }
 
 export interface CodeReviewToolCall {
@@ -80,6 +83,11 @@ export interface CodeReviewTaskPage {
   total_pages: number
 }
 
+export interface DispatchCodeReviewTaskResult {
+  task_id: string
+  dispatched: boolean
+}
+
 export function getCodeReviewTasks(page: number, size: number): Promise<CodeReviewTaskPage> {
   return request({
     url: 'code-review/tasks',
@@ -92,5 +100,19 @@ export function getCodeReviewTaskDetail(taskId: string): Promise<CodeReviewTaskD
   return request({
     url: `code-review/tasks/${taskId}`,
     method: 'get',
+  })
+}
+
+export function dispatchCodeReviewTask(taskId: string): Promise<DispatchCodeReviewTaskResult> {
+  return request({
+    url: `code-review/tasks/${taskId}/dispatch`,
+    method: 'post',
+  })
+}
+
+export function retryCodeReviewTask(taskId: string): Promise<DispatchCodeReviewTaskResult> {
+  return request({
+    url: `code-review/tasks/${taskId}/retry`,
+    method: 'post',
   })
 }

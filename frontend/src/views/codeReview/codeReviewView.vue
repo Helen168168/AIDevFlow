@@ -1,8 +1,11 @@
 <script setup lang="ts">
-import { computed, onMounted, reactive, ref } from 'vue'
+import { ElMessage } from 'element-plus'
+import { computed, onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import {
+  dispatchCodeReviewTask,
   getCodeReviewTaskDetail,
   getCodeReviewTasks,
+  retryCodeReviewTask,
   type CodeReviewTask,
   type CodeReviewTaskDetail,
 } from '@/api/codeReview'
@@ -14,18 +17,22 @@ defineOptions({ name: 'CodeReviewView' })
 const loading = ref(false)
 const detailLoading = ref(false)
 const detailVisible = ref(false)
+const dispatchingTaskId = ref<string | null>(null)
+const dispatchedTaskIds = ref<Set<string>>(new Set())
 const tasks = ref<CodeReviewTask[]>([])
 const detail = ref<CodeReviewTaskDetail | null>(null)
 const pagination = reactive({ currentPage: 1, pageSize: 20, total: 0 })
+let pollingTimer: ReturnType<typeof globalThis.setTimeout> | null = null
 const columns: CommonTableColumn<CodeReviewTask>[] = [
   { prop: 'repository', label: '仓库', minWidth: 190 },
   { prop: 'pull_request_number', label: 'PR 编号', width: 100, align: 'center' },
   { prop: 'commit_message', label: '提交信息', minWidth: 260, showOverflowTooltip: true },
   { prop: 'commit_sha', label: '提交 SHA', minWidth: 150, slot: 'commitSha' },
   { prop: 'status', label: '状态', width: 110, align: 'center', slot: 'status' },
+  { label: '分析进度', width: 190, align: 'center', slot: 'progress' },
   { prop: 'ci_results', label: 'CI 检查', width: 100, align: 'center', slot: 'ciResults' },
   { prop: 'created_time', label: '创建时间', minWidth: 180 },
-  { label: '操作', width: 100, align: 'center', slot: 'actions' },
+  { label: '操作', width: 250, align: 'center', slot: 'actions' },
 ]
 const latestAttempt = computed(() => detail.value?.attempts.at(-1) ?? null)
 const toolCalls = computed(() => latestAttempt.value?.tool_calls ?? [])
@@ -55,6 +62,33 @@ function statusType(status: string): 'success' | 'warning' | 'danger' | 'info' {
   }
   return 'info'
 }
+function progressPercentage(status: string): number {
+  if (status === 'pending') {
+    return 15
+  }
+  if (status === 'running') {
+    return 60
+  }
+  return 100
+}
+function progressStatus(status: string): 'success' | 'exception' | undefined {
+  if (status === 'succeeded') {
+    return 'success'
+  }
+  if (status === 'failed') {
+    return 'exception'
+  }
+  return undefined
+}
+function progressText(status: string): string {
+  const labels: Record<string, string> = {
+    pending: '等待 Worker 领取',
+    running: 'Agent 分析中',
+    succeeded: '分析完成',
+    failed: '分析失败',
+  }
+  return labels[status] ?? status
+}
 function formatDuration(value: number | null | undefined): string {
   if (value === null || value === undefined) {
     return '—'
@@ -70,9 +104,34 @@ async function loadTasks(): Promise<void> {
     const data = await getCodeReviewTasks(pagination.currentPage, pagination.pageSize)
     tasks.value = data.items
     pagination.total = data.total
+    schedulePolling()
   } finally {
     loading.value = false
   }
+}
+function schedulePolling(): void {
+  if (pollingTimer) {
+    globalThis.clearTimeout(pollingTimer)
+    pollingTimer = null
+  }
+  dispatchedTaskIds.value = new Set(
+    [...dispatchedTaskIds.value].filter((taskId) => {
+      const task = tasks.value.find((item) => item.task_id === taskId)
+      return task?.status === 'pending' || task?.status === 'running'
+    }),
+  )
+  const hasActiveTask = tasks.value.some(
+    (task) =>
+      task.status === 'running' ||
+      (task.status === 'pending' && dispatchedTaskIds.value.has(task.task_id)),
+  )
+  if (!hasActiveTask) {
+    return
+  }
+  pollingTimer = globalThis.setTimeout(() => {
+    pollingTimer = null
+    void loadTasks()
+  }, 3000)
 }
 async function openDetail(task: CodeReviewTask): Promise<void> {
   detailVisible.value = true
@@ -82,6 +141,28 @@ async function openDetail(task: CodeReviewTask): Promise<void> {
     detail.value = await getCodeReviewTaskDetail(task.task_id)
   } finally {
     detailLoading.value = false
+  }
+}
+function canDispatch(task: CodeReviewTask): boolean {
+  return task.status === 'pending' || task.status === 'failed'
+}
+async function triggerAnalysis(task: CodeReviewTask): Promise<void> {
+  if (!canDispatch(task) || dispatchingTaskId.value) {
+    return
+  }
+
+  dispatchingTaskId.value = task.task_id
+  try {
+    const action = task.status === 'failed' ? retryCodeReviewTask : dispatchCodeReviewTask
+    await action(task.task_id)
+    dispatchedTaskIds.value = new Set(dispatchedTaskIds.value).add(task.task_id)
+    ElMessage.success('Worker Agent 分析任务已触发')
+    await loadTasks()
+    if (detail.value?.task_id === task.task_id) {
+      detail.value = await getCodeReviewTaskDetail(task.task_id)
+    }
+  } finally {
+    dispatchingTaskId.value = null
   }
 }
 function changePage(page: number): void {
@@ -94,6 +175,11 @@ function changePageSize(size: number): void {
   void loadTasks()
 }
 onMounted(loadTasks)
+onBeforeUnmount(() => {
+  if (pollingTimer) {
+    globalThis.clearTimeout(pollingTimer)
+  }
+})
 </script>
 
 <template>
@@ -127,14 +213,42 @@ onMounted(loadTasks)
             statusLabel(String(row.status))
           }}</ElTag></template
         >
+        <template #progress="{ row }">
+          <div class="progress-cell">
+            <ElProgress
+              :percentage="progressPercentage(String(row.status))"
+              :status="progressStatus(String(row.status))"
+              :indeterminate="String(row.status) === 'running'"
+              :duration="2"
+              :show-text="false"
+            />
+            <span>{{ progressText(String(row.status)) }}</span>
+          </div>
+        </template>
         <template #ciResults="{ row }">{{
           Array.isArray(row.ci_results) ? row.ci_results.length : 0
         }}</template>
-        <template #actions="{ row }"
-          ><ElButton link type="primary" @click.stop="openDetail(row as CodeReviewTask)"
-            >查看详情</ElButton
-          ></template
-        >
+        <template #actions="{ row }">
+          <ElButton link type="primary" @click.stop="openDetail(row as CodeReviewTask)">
+            查看详情
+          </ElButton>
+          <ElButton
+            v-if="canDispatch(row as CodeReviewTask)"
+            link
+            type="success"
+            :loading="dispatchingTaskId === String(row.task_id)"
+            :disabled="dispatchedTaskIds.has(String(row.task_id))"
+            @click.stop="triggerAnalysis(row as CodeReviewTask)"
+          >
+            {{
+              dispatchedTaskIds.has(String(row.task_id))
+                ? '已触发'
+                : String(row.status) === 'failed'
+                  ? '重新触发分析'
+                  : '触发 Agent 分析'
+            }}
+          </ElButton>
+        </template>
       </CommonTable>
     </section>
 
@@ -194,6 +308,45 @@ onMounted(loadTasks)
               :image-size="72"
             />
             <p v-else class="muted">审查尚未完成，暂无结果。</p>
+          </section>
+
+          <section v-if="detail.report" class="card">
+            <h2>审查覆盖范围</h2>
+            <div class="coverage">
+              <div>
+                <strong>已审查（{{ detail.report.reviewed_files?.length ?? 0 }}）</strong>
+                <ul v-if="detail.report.reviewed_files?.length">
+                  <li v-for="item in detail.report.reviewed_files" :key="item.path">
+                    <code>{{ item.path }}</code>
+                  </li>
+                </ul>
+                <span v-else>无</span>
+              </div>
+              <div>
+                <strong>已跳过（{{ detail.report.skipped_files?.length ?? 0 }}）</strong>
+                <ul v-if="detail.report.skipped_files?.length">
+                  <li
+                    v-for="item in detail.report.skipped_files"
+                    :key="`${item.path}-${item.reason}`"
+                  >
+                    <code>{{ item.path }}</code><span>{{ item.reason }}</span>
+                  </li>
+                </ul>
+                <span v-else>无</span>
+              </div>
+              <div>
+                <strong>未审查（{{ detail.report.unreviewed_files?.length ?? 0 }}）</strong>
+                <ul v-if="detail.report.unreviewed_files?.length">
+                  <li
+                    v-for="item in detail.report.unreviewed_files"
+                    :key="`${item.path}-${item.reason}`"
+                  >
+                    <code>{{ item.path }}</code><span>{{ item.reason }}</span>
+                  </li>
+                </ul>
+                <span v-else>无</span>
+              </div>
+            </div>
           </section>
 
           <section class="card">
@@ -291,8 +444,20 @@ onMounted(loadTasks)
 .sha {
   color: #2667ff;
 }
+.progress-cell {
+  display: grid;
+  gap: 6px;
+  text-align: left;
+}
+.progress-cell span {
+  color: #7b879a;
+  font-size: 12px;
+}
 .detail {
   min-height: 240px;
+  // ElDrawer is teleported outside AppShell, so it otherwise inherits the
+  // light text color from :root instead of the page's dark content color.
+  color: #172033;
 }
 .detail-top {
   align-items: flex-start;
@@ -351,6 +516,25 @@ onMounted(loadTasks)
   margin: 0;
   line-height: 1.65;
   white-space: pre-wrap;
+}
+.coverage {
+  display: grid;
+  gap: 14px;
+}
+.coverage > div {
+  padding: 14px;
+  border-radius: 8px;
+  background: #f6f8fb;
+}
+.coverage ul {
+  display: grid;
+  gap: 7px;
+  margin: 10px 0 0;
+  padding-left: 20px;
+}
+.coverage li span {
+  margin-left: 10px;
+  color: #7b879a;
 }
 .tool p {
   margin: 0 0 10px;

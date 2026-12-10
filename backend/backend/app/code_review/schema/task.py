@@ -100,12 +100,27 @@ class SkippedCodeReviewFile(SchemaBase):
     reason: str
 
 
+class ReviewedCodeReviewFile(SchemaBase):
+    """A file included in at least one successfully completed review batch."""
+
+    path: str
+
+
+class UnreviewedCodeReviewFile(SchemaBase):
+    """An in-scope file or fragment that could not be reviewed."""
+
+    path: str
+    reason: str
+
+
 class CodeReviewReport(SchemaBase):
     """Agent 结构化审查报告。"""
 
     commit_sha: str
     suggestions: list[CodeReviewSuggestion] = Field(default_factory=list)
+    reviewed_files: list[ReviewedCodeReviewFile] = Field(default_factory=list)
     skipped_files: list[SkippedCodeReviewFile] = Field(default_factory=list)
+    unreviewed_files: list[UnreviewedCodeReviewFile] = Field(default_factory=list)
 
 
 class DispatchCodeReviewTaskResult(SchemaBase):

@@ -1,10 +1,16 @@
+import asyncio
 import json
 import time
 
 from dataclasses import dataclass, field
 
 from backend.app.code_review.model import CodeReviewTask
-from backend.app.code_review.schema.task import CodeReviewReport, SkippedCodeReviewFile
+from backend.app.code_review.schema.task import (
+    CodeReviewReport,
+    ReviewedCodeReviewFile,
+    SkippedCodeReviewFile,
+    UnreviewedCodeReviewFile,
+)
 from backend.app.code_review.service.diff_service import diff_preparation_service
 from backend.core.conf import settings
 from backend.core.path_conf import BASE_PATH
@@ -110,33 +116,67 @@ class CodeReviewAgentService:
         skipped_files = [
             SkippedCodeReviewFile(path=item.path, reason=item.reason) for item in prepared.skipped_files
         ]
+        unreviewed_files = [
+            UnreviewedCodeReviewFile(path=item.path, reason=item.reason) for item in prepared.unreviewed_files
+        ]
         if settings.CODE_REVIEW_AGENT_MODE == 'mock':
             return AgentResult(
                 report=CodeReviewReport(
                     commit_sha=task.commit_sha,
                     suggestions=[],
+                    reviewed_files=[
+                        ReviewedCodeReviewFile(path=path)
+                        for path in dict.fromkeys(path for batch in prepared.batches for path in batch.paths)
+                    ],
                     skipped_files=skipped_files,
+                    unreviewed_files=unreviewed_files,
                 ),
                 model_calls=[ModelUsage(model='mock', duration_ms=0, input_tokens=0, output_tokens=0)],
             )
         suggestions = []
         tool_calls: list[dict[str, object]] = []
         model_calls: list[ModelUsage] = []
-        for batch_number, diff_batch in enumerate(prepared.batches, start=1):
-            batch_result = await CodeReviewAgentService._run_openai(
-                task,
-                diff_batch,
-                batch_number=batch_number,
-                batch_count=len(prepared.batches),
-            )
+        reviewed_paths: list[str] = []
+        consumed_tokens = 0
+        for batch_number, batch in enumerate(prepared.batches, start=1):
+            request_tokens = batch.input_tokens + settings.CODE_REVIEW_BATCH_REQUEST_OVERHEAD_TOKENS
+            if consumed_tokens + request_tokens > settings.CODE_REVIEW_TASK_MAX_INPUT_TOKENS:
+                unreviewed_files.extend(
+                    UnreviewedCodeReviewFile(path=path, reason='任务输入预算已用尽') for path in batch.paths
+                )
+                continue
+            consumed_tokens += request_tokens
+            try:
+                batch_result = await CodeReviewAgentService._run_openai(
+                    task,
+                    batch.content,
+                    side=batch.side,
+                    batch_number=batch_number,
+                    batch_count=len(prepared.batches),
+                )
+            except AgentExecutionError as exc:
+                model_calls.append(exc.model_usage)
+                tool_calls.extend(exc.tool_calls)
+                unreviewed_files.extend(
+                    UnreviewedCodeReviewFile(path=path, reason=f'批次执行失败: {exc}') for path in batch.paths
+                )
+                continue
             suggestions.extend(batch_result.report.suggestions)
             tool_calls.extend(batch_result.tool_calls)
             model_calls.extend(batch_result.model_calls)
+            reviewed_paths.extend(batch.paths)
+        unique_suggestions = list({
+            (item.code_location, item.problem_and_impact): item for item in suggestions
+        }.values())
         return AgentResult(
             report=CodeReviewReport(
                 commit_sha=task.commit_sha,
-                suggestions=suggestions,
+                suggestions=unique_suggestions,
+                reviewed_files=[ReviewedCodeReviewFile(path=path) for path in dict.fromkeys(reviewed_paths)],
                 skipped_files=skipped_files,
+                unreviewed_files=list({
+                    (item.path, item.reason): item for item in unreviewed_files
+                }.values()),
             ),
             tool_calls=tool_calls,
             model_calls=model_calls,
@@ -167,6 +207,7 @@ class CodeReviewAgentService:
         task: CodeReviewTask,
         diff_batch: str,
         *,
+        side: str,
         batch_number: int,
         batch_count: int,
     ) -> AgentResult:
@@ -194,7 +235,12 @@ class CodeReviewAgentService:
                 'commit_sha': task.commit_sha,
                 'diff': diff_batch,
                 'ci_results': task.ci_results,
-                'batch': {'number': batch_number, 'count': batch_count},
+                'batch': {'number': batch_number, 'count': batch_count, 'side': side},
+                'review_focus': (
+                    '页面和组件状态流转、请求成功与失败、重复触发、资源清理及 API 调用行为'
+                    if side == 'frontend'
+                    else '业务校验、异常分支、任务状态、事务、重复请求、并发及接口兼容性'
+                ),
                 'instruction_version': settings.CODE_REVIEW_INSTRUCTION_VERSION,
             },
             ensure_ascii=False,
@@ -212,16 +258,22 @@ class CodeReviewAgentService:
         )
         started = time.perf_counter()
         try:
-            result = await agent.ainvoke({'messages': [{'role': 'user', 'content': prompt}]})
+            async with asyncio.timeout(settings.CODE_REVIEW_MODEL_TIMEOUT_SECONDS):
+                result = await agent.ainvoke({'messages': [{'role': 'user', 'content': prompt}]})
         except Exception as exc:
             duration_ms = round((time.perf_counter() - started) * 1000)
+            error = (
+                f'模型调用超时（{settings.CODE_REVIEW_MODEL_TIMEOUT_SECONDS} 秒）'
+                if isinstance(exc, TimeoutError)
+                else str(exc)
+            )
             raise AgentExecutionError(
-                str(exc),
+                error,
                 model_usage=ModelUsage(
                     settings.CODE_REVIEW_MODEL,
                     duration_ms,
                     succeeded=False,
-                    error=str(exc),
+                    error=error,
                 ),
                 tool_calls=search.calls,
             ) from exc

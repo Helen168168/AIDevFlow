@@ -25,7 +25,7 @@ async def execute_code_review(task_id: str) -> dict[str, object]:
 
     task, attempt = claimed
     try:
-        async with asyncio.timeout(settings.CODE_REVIEW_MODEL_TIMEOUT_SECONDS):
+        async with asyncio.timeout(settings.CODE_REVIEW_TASK_TIMEOUT_SECONDS):
             result = await code_review_agent_service.run(task)
         try:
             code_review_agent_service.validate(task, result)
