@@ -10,6 +10,7 @@
     "preview": "vite preview",
     "lint": "eslint .",
     "format:check": "prettier --check .",
+    "format:fix": "prettier --write .",
     "type:check": "vue-tsc --noEmit",
     "check": "pnpm lint && pnpm format:check && pnpm type:check",
     "check:all": "pnpm check && pnpm build",
