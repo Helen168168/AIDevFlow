@@ -3,6 +3,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.app.agent.code_review.state import quality_gate_reasons
 from backend.app.code_review.crud.crud_task import code_review_task_dao
 from backend.app.code_review.model import CodeReviewAttempt, CodeReviewModelCall, CodeReviewTask
 from backend.app.code_review.schema.task import (
@@ -128,12 +129,7 @@ class CodeReviewTaskService:
     @staticmethod
     def get_blocking_reasons(report: CodeReviewReport) -> list[str]:
         """Treat findings and incomplete review coverage as build-blocking."""
-        reasons = [f'{item.code_location}: {item.problem_and_impact}' for item in report.suggestions]
-        reasons.extend(
-            f'{item.path}: review incomplete ({item.reason})'
-            for item in report.unreviewed_files
-        )
-        return reasons
+        return quality_gate_reasons(report)
 
 
 code_review_task_service: CodeReviewTaskService = CodeReviewTaskService()
