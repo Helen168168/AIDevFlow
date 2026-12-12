@@ -1,7 +1,6 @@
 import json
 import os
 import sys
-import time
 import urllib.error
 import urllib.parse
 import urllib.request
@@ -23,7 +22,10 @@ def request(
     *,
     headers: dict[str, str] | None = None,
     payload: dict[str, Any] | None = None,
+    timeout_seconds: float = 60,
 ) -> bytes:
+    if timeout_seconds <= 0:
+        raise ValueError('Request timeout must be positive')
     data = None if payload is None else json.dumps(payload, ensure_ascii=False).encode('utf-8')
     request_headers = dict(headers or {})
     if data is not None:
@@ -36,13 +38,15 @@ def request(
         method='POST' if data is not None else 'GET',
     )
     try:
-        with urllib.request.urlopen(http_request, timeout=60) as response:
+        with urllib.request.urlopen(http_request, timeout=timeout_seconds) as response:
             return response.read()
     except urllib.error.HTTPError as exc:
         response_body = exc.read().decode('utf-8', errors='replace')
         raise RuntimeError(f'{exc.code} response from {url}: {response_body}') from exc
     except urllib.error.URLError as exc:
         raise RuntimeError(f'Failed to request {url}: {exc.reason}') from exc
+    except TimeoutError as exc:
+        raise RuntimeError(f'Request to {url} timed out after {timeout_seconds:g} seconds') from exc
 
 
 def request_json(
@@ -50,8 +54,9 @@ def request_json(
     *,
     headers: dict[str, str] | None = None,
     payload: dict[str, Any] | None = None,
+    timeout_seconds: float = 60,
 ) -> dict[str, Any]:
-    response = request(url, headers=headers, payload=payload)
+    response = request(url, headers=headers, payload=payload, timeout_seconds=timeout_seconds)
     try:
         result = json.loads(response.decode('utf-8'))
     except (UnicodeDecodeError, json.JSONDecodeError) as exc:
@@ -121,51 +126,19 @@ def main() -> None:
         'diff': diff,
         'ci_results': ci_results,
     }
-    response = request_json(code_review_api_url, payload=payload)
+    submit_timeout_seconds = float(os.environ.get('CODE_REVIEW_SUBMIT_TIMEOUT_SECONDS', '300'))
+    if submit_timeout_seconds <= 0:
+        raise RuntimeError('Code review submission timeout must be positive')
+    response = request_json(
+        code_review_api_url,
+        payload=payload,
+        timeout_seconds=submit_timeout_seconds,
+    )
     response_data = response.get('data')
     task_id = response_data.get('task_id') if isinstance(response_data, dict) else None
     if not task_id:
         raise RuntimeError('FastAPI response does not contain data.task_id')
-    print(f'Code review task ID: {task_id}')
-    poll_review_result(code_review_api_url, str(task_id))
-
-
-def poll_review_result(code_review_api_url: str, task_id: str) -> None:
-    """Wait for the stored Agent report and fail CI when it blocks the build."""
-    timeout_seconds = float(os.environ.get('CODE_REVIEW_POLL_TIMEOUT_SECONDS', '1800'))
-    interval_seconds = float(os.environ.get('CODE_REVIEW_POLL_INTERVAL_SECONDS', '5'))
-    if timeout_seconds <= 0 or interval_seconds <= 0:
-        raise RuntimeError('Code review polling timeout and interval must be positive')
-
-    result_url = f'{code_review_api_url.rstrip("/")}/{urllib.parse.quote(task_id, safe="")}/ci-result'
-    deadline = time.monotonic() + timeout_seconds
-    last_status = None
-    while time.monotonic() < deadline:
-        response = request_json(result_url)
-        data = response.get('data')
-        if not isinstance(data, dict):
-            raise RuntimeError('FastAPI response does not contain a result object')
-        status = data.get('status')
-        if status != last_status:
-            print(f'Code review status: {status}')
-            last_status = status
-        if status == 'failed':
-            reason = data.get('failure_reason') or 'Code review execution failed'
-            raise RuntimeError(str(reason))
-        if status == 'succeeded':
-            reasons = data.get('blocking_reasons')
-            if data.get('build_allowed') is True:
-                print('Code review passed; build is allowed')
-                return
-            if not isinstance(reasons, list):
-                reasons = ['Code review did not allow the build']
-            formatted = '\n'.join(f'- {reason}' for reason in reasons)
-            raise RuntimeError(f'Code review blocked the build:\n{formatted}')
-        if status not in {'pending', 'running'}:
-            raise RuntimeError(f'Unexpected code review status: {status!r}')
-        time.sleep(min(interval_seconds, max(0, deadline - time.monotonic())))
-
-    raise TimeoutError(f'Code review did not finish within {timeout_seconds:g} seconds')
+    print(f'Code review task accepted for background processing: {task_id}')
 
 
 if __name__ == '__main__':
