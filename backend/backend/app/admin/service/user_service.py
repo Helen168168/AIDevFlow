@@ -175,17 +175,17 @@ class UserService:
         return count
 
     @staticmethod
-    async def update_permission(*, db: AsyncSession, request: Request, pk: int, type: UserPermissionType) -> int:  # ruff:ignore[complex-structure]
+    async def update_permission(*, db: AsyncSession, request: Request, pk: int, permission_type: UserPermissionType) -> int:  # ruff:ignore[complex-structure]
         """
         更新用户权限
 
         :param db: 数据库会话
         :param request: FastAPI 请求对象
         :param pk: 用户 ID
-        :param type: 权限类型
+        :param permission_type: 权限类型
         :return:
         """
-        match type:
+        match permission_type:
             case UserPermissionType.superuser:
                 user = await user_dao.get(db, pk)
                 if not user:

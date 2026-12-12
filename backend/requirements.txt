@@ -18,6 +18,8 @@ anyio==4.16.0
     #   fastapi-redis-sdk
     #   httpx
     #   httpx2
+    #   langsmith
+    #   openai
     #   starlette
     #   watchfiles
 asgiref==3.13.0
@@ -43,6 +45,8 @@ certifi==2026.10.23
     # via
     #   httpcore
     #   httpx
+    #   langchain-core
+    #   langchain-openai
     #   requests
 cffi==2.1.1 ; platform_python_implementation != 'PyPy'
     # via
@@ -72,6 +76,8 @@ colorama==0.4.6 ; sys_platform == 'win32'
     #   typer
 cryptography==50.0.2
     # via fastapi-best-architecture
+distro==1.9.0
+    # via langsmith
 dnspython==2.9.2
     # via email-validator
 dulwich==1.2.21
@@ -122,9 +128,15 @@ httpcore2==2.16.0 ; sys_platform != 'emscripten'
 httptools==0.9.0
     # via uvicorn
 httpx==0.28.1
-    # via fastapi
+    # via
+    #   fastapi
+    #   langchain-core
+    #   langgraph-sdk
 httpx2==2.16.0
-    # via fastapi
+    # via
+    #   fastapi
+    #   langsmith
+    #   openai
 httpx2-jsfetch==1.0 ; sys_platform == 'emscripten'
     # via httpx2
 humanize==4.16.0
@@ -144,8 +156,44 @@ jinja2==3.1.6
     # via
     #   fastapi
     #   fastapi-best-architecture
+jiter==0.19.0
+    # via openai
+jsonpatch==1.48
+    # via langchain-core
+jsonpointer==3.12
+    # via
+    #   jsonpatch
+    #   langchain-core
 kombu==5.7.0
     # via celery
+langchain==1.5.3
+    # via fastapi-best-architecture
+langchain-core==1.9.2
+    # via
+    #   langchain
+    #   langchain-openai
+    #   langgraph
+    #   langgraph-checkpoint
+    #   langgraph-prebuilt
+    #   langgraph-sdk
+langchain-openai==1.8.8
+    # via fastapi-best-architecture
+langchain-protocol==0.0.22
+    # via
+    #   langchain-core
+    #   langgraph-sdk
+langgraph==1.3.0
+    # via langchain
+langgraph-checkpoint==4.3.2
+    # via
+    #   langgraph
+    #   langgraph-prebuilt
+langgraph-prebuilt==1.1.3
+    # via langgraph
+langgraph-sdk==0.4.14
+    # via langgraph
+langsmith==0.16.10
+    # via langchain-core
 loguru==0.8.0
     # via fastapi-best-architecture
 mako==1.4.3
@@ -160,6 +208,8 @@ mdurl==0.1.2
     # via markdown-it-py
 msgspec==0.22.0
     # via fastapi-best-architecture
+openai==3.66.0
+    # via langchain-openai
 opentelemetry-api==1.45.2
     # via
     #   fastapi
@@ -235,9 +285,17 @@ opentelemetry-semantic-conventions==0.66b2
     #   opentelemetry-sdk
 opentelemetry-util-http==0.66b2
     # via opentelemetry-instrumentation-httpx
+orjson==3.13.0
+    # via
+    #   langgraph-sdk
+    #   langsmith
+ormsgpack==1.13.1
+    # via langgraph-checkpoint
 packaging==26.3
     # via
     #   fastapi-best-architecture
+    #   langchain-core
+    #   langsmith
     #   opentelemetry-instrumentation
     #   opentelemetry-instrumentation-sqlalchemy
     #   pytest
@@ -275,6 +333,11 @@ pydantic==2.14.3
     #   fastapi-best-architecture
     #   fastapi-pagination
     #   fastapi-redis-sdk
+    #   langchain
+    #   langchain-core
+    #   langgraph
+    #   langsmith
+    #   openai
     #   pydantic-extra-types
     #   pydantic-settings
     #   sqlalchemy-crud-plus
@@ -314,15 +377,24 @@ python-socketio==5.18.1
 pytz==2026.6
     # via flower
 pyyaml==6.0.3
-    # via uvicorn
+    # via
+    #   langchain-core
+    #   uvicorn
 redis==8.1.0
     # via
     #   fastapi-best-architecture
     #   fastapi-redis-sdk
+regex==2026.12.8
+    # via tiktoken
 requests==2.34.2
     # via
+    #   langsmith
     #   opentelemetry-exporter-http-transport
     #   opentelemetry-exporter-otlp-proto-http
+    #   requests-toolbelt
+    #   tiktoken
+requests-toolbelt==1.0.0
+    # via langsmith
 rich==15.0.0
     # via
     #   cappa
@@ -338,6 +410,10 @@ simple-websocket==1.1.0
     # via python-engineio
 six==1.17.0
     # via python-dateutil
+sniffio==1.3.1
+    # via
+    #   langsmith
+    #   openai
 sqlakeyset==2.0.1787969905
     # via fastapi-pagination
 sqlalchemy==2.1.8
@@ -357,8 +433,12 @@ starlette==1.10.0
     #   starlette-context
 starlette-context==0.5.1
     # via fastapi-best-architecture
+tenacity==9.2.1
+    # via langchain-core
 termcolor==3.3.0
     # via pytest-sugar
+tiktoken==0.14.0
+    # via langchain-openai
 tornado==6.6.1
     # via flower
 truststore==0.10.5 ; sys_platform != 'emscripten'
@@ -379,6 +459,10 @@ typing-extensions==4.16.0
     #   fastapi-pagination
     #   grpcio
     #   httpx2
+    #   langchain-core
+    #   langchain-protocol
+    #   langsmith
+    #   openai
     #   opentelemetry-api
     #   opentelemetry-exporter-otlp-proto-grpc
     #   opentelemetry-exporter-otlp-proto-http
@@ -417,6 +501,10 @@ urllib3==2.8.0
     #   requests
 user-agents==2.2.0
     # via fastapi-best-architecture
+uuid-utils==0.20.0
+    # via
+    #   langchain-core
+    #   langsmith
 uvicorn==0.54.0
     # via
     #   fastapi
@@ -433,7 +521,10 @@ watchfiles==1.3.0
 wcwidth==0.9.4
     # via prompt-toolkit
 websockets==17.4
-    # via uvicorn
+    # via
+    #   langgraph-sdk
+    #   langsmith
+    #   uvicorn
 win32-setctime==1.2.1 ; sys_platform == 'win32'
     # via loguru
 wrapt==2.5.2
@@ -445,7 +536,13 @@ wrapt==2.5.2
     #   opentelemetry-instrumentation-sqlalchemy
 wsproto==1.3.2
     # via simple-websocket
+xxhash==4.1.0
+    # via
+    #   langgraph
+    #   langsmith
 zope-event==6.2
     # via gevent
 zope-interface==8.7
     # via gevent
+zstandard==0.26.0
+    # via langsmith

@@ -21,17 +21,15 @@ permissions:
   contents: read
   pull-requests: read
 
-# 工作任务
 jobs:
   quality-check:
-    name: 工程质量检查与构建
+    name: 工程质量检查、AI 代码审查与构建
 
-    # 运行环境
-    runs-on: ubuntu-latest
+    # 统一使用本地 Runner
+    runs-on: [self-hosted, Windows, X64]
 
-    timeout-minutes: 15
+    timeout-minutes: 30
 
-    # CI 环境不需要初始化本地 Git Hooks
     env:
       HUSKY: 0
 
@@ -40,9 +38,11 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
 
-      # 2. 安装 pnpm
+      # 2. 初始化 pnpm
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
+        with:
+          package_json_file: frontend/package.json
 
       # 3. 初始化 Node.js 环境
       - name: Setup Node.js
@@ -50,85 +50,40 @@ jobs:
         with:
           node-version: '22'
           cache: 'pnpm'
+          cache-dependency-path: frontend/pnpm-lock.yaml
 
       # 4. 安装项目依赖
       - name: Install dependencies
+        working-directory: frontend
         run: pnpm install --frozen-lockfile
 
-      # 5. 工程质量检查及构建
-      - name: Quality check and build
-        run: pnpm check:all
+      # 5. 工程质量检查
+      - name: Quality check
+        working-directory: frontend
+        run: pnpm check
 
-      # 6. 保存构建产物
+      # 6. AI 代码审查（仅针对可信 PR）
+      - name: AI code review
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          CODE_REVIEW_API_URL: http://127.0.0.1:8001/api/v1/code-review/tasks
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+          CODE_REVIEW_SUBMIT_TIMEOUT_SECONDS: 5000
+        run: python backend/scripts/ci/submit_code_review.py
+
+      # 7. 构建打包
+      - name: Build
+        working-directory: frontend
+        run: pnpm build
+
+      # 8. 保存构建产物
       - name: Upload build artifacts
         uses: actions/upload-artifact@v7
         with:
           name: frontend-dist
-          path: dist/
+          path: frontend/dist/
           retention-days: 7
           if-no-files-found: error
-
-  submit-code-review:
-    name: 提交代码审查任务
-    if: ${{ always() && github.event_name == 'pull_request' }}
-    needs: quality-check
-    runs-on: [self-hosted, Windows, X64]
-    timeout-minutes: 5
-    env:
-      CODE_REVIEW_API_URL: http://127.0.0.1:8001/api/v1/code-review/tasks
-      GH_TOKEN: ${{ github.token }}
-
-    steps:
-      - name: Build and submit review payload
-        shell: powershell
-        env:
-          REPOSITORY: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
-        run: |
-          $ErrorActionPreference = 'Stop'
-          $githubHeaders = @{
-            Accept = 'application/vnd.github+json'
-            Authorization = "Bearer $env:GH_TOKEN"
-            'X-GitHub-Api-Version' = '2022-11-28'
-          }
-
-          $diffHeaders = $githubHeaders.Clone()
-          $diffHeaders.Accept = 'application/vnd.github.diff'
-          $diffUri = "https://api.github.com/repos/$env:REPOSITORY/pulls/$env:PR_NUMBER"
-          $diff = (Invoke-WebRequest -Uri $diffUri -Headers $diffHeaders -UseBasicParsing).Content
-
-          $ciResults = [System.Collections.Generic.List[object]]::new()
-          $page = 1
-          do {
-            $checksUri = "https://api.github.com/repos/$env:REPOSITORY/commits/$env:COMMIT_SHA/check-runs?per_page=100&page=$page"
-            $checks = Invoke-RestMethod -Uri $checksUri -Headers $githubHeaders
-            foreach ($check in $checks.check_runs) {
-              $ciResults.Add(@{
-                name = $check.name
-                status = $check.status
-                conclusion = $check.conclusion
-                details_url = $check.details_url
-              })
-            }
-            $page++
-          } while ($checks.check_runs.Count -eq 100)
-
-          $payload = @{
-            repository = $env:REPOSITORY
-            pull_request_number = [int]$env:PR_NUMBER
-            commit_sha = $env:COMMIT_SHA
-            diff = $diff
-            ci_results = $ciResults
-          } | ConvertTo-Json -Depth 10
-
-          $response = Invoke-RestMethod `
-            -Uri $env:CODE_REVIEW_API_URL `
-            -Method Post `
-            -ContentType 'application/json; charset=utf-8' `
-            -Body $payload
-
-          if (-not $response.data.task_id) {
-            throw 'FastAPI response does not contain data.task_id'
-          }
-          Write-Host "Code review task ID: $($response.data.task_id)"

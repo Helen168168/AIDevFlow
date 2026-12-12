@@ -32,20 +32,20 @@ class CRUDTaskScheduler(CRUDPlus[TaskScheduler]):
         """
         return await self.select_models(db, deleted=0)
 
-    async def get_select(self, name: str | None, type: int | None) -> Select:
+    async def get_select(self, name: str | None, scheduler_type: int | None) -> Select:
         """
         获取任务调度列表查询表达式
 
         :param name: 任务调度名称
-        :param type: 任务调度类型
+        :param scheduler_type: 任务调度类型
         :return:
         """
         filters = {'deleted': 0}
 
         if name is not None:
             filters['name__like'] = f'%{name}%'
-        if type is not None:
-            filters['type'] = type
+        if scheduler_type is not None:
+            filters['type'] = scheduler_type
 
         return await self.select_order('id', **filters)
 

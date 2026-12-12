@@ -1,7 +1,7 @@
 [project]
 name = "fastapi-best-architecture"
 description = "FastAPI 企业级后端架构解决方案"
-readme = "README.md"
+
 requires-python = ">=3.12"
 license = { text = "MIT" }
 authors = [
@@ -28,11 +28,14 @@ dependencies = [
   "granian>=2.8.8",
   "itsdangerous>=2.2.0",
   "jinja2>=3.1.6",
+  "langchain>=1.0.0",
+  "langchain-openai>=1.0.0",
   "loguru>=0.8.0",
   "msgspec>=0.22.0",
   "opentelemetry-exporter-otlp-proto-grpc>=1.45.2",
   "opentelemetry-instrumentation-asyncio>=0.66b2",
   "opentelemetry-instrumentation-celery>=0.66b2",
+  "opentelemetry-instrumentation-fastapi>=0.66b2",
   "opentelemetry-instrumentation-httpx>=0.66b2",
   "opentelemetry-instrumentation-logging>=0.66b2",
   "opentelemetry-instrumentation-redis>=0.66b2",
