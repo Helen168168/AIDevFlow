@@ -1,4 +1,4 @@
-from fastapi import APIRouter, status
+from fastapi import APIRouter, BackgroundTasks, status
 
 from backend.app.code_review.schema.task import (
     CodeReviewCiResult,
@@ -47,19 +47,25 @@ async def get_code_review_tasks(
 
 @router.post('', summary='接收 GitHub PR 代码审查任务', status_code=status.HTTP_201_CREATED)
 async def create_code_review_task(
+    background_tasks: BackgroundTasks,
     db: CurrentSession,
     obj: CreateCodeReviewTaskParam,
 ) -> ResponseSchemaModel[CreateCodeReviewTaskResult]:
     """创建任务；相同仓库、PR 和提交 SHA 重复请求时返回已有任务 ID。"""
     result = await code_review_task_service.create(db=db, obj=obj)
     await db.commit()
+    background_tasks.add_task(_dispatch_code_review, result.task_id)
+    return response_base.success(data=result)
+
+
+def _dispatch_code_review(task_id: str) -> None:
+    """Publish a persisted task after the create response has been sent."""
     try:
         from backend.app.task.tasks.code_review.tasks import dispatch_code_review
 
-        dispatch_code_review(result.task_id)
+        dispatch_code_review(task_id)
     except Exception:
-        log.exception(f'代码审查任务 {result.task_id} 自动派发失败，任务保留 pending，可人工补发')
-    return response_base.success(data=result)
+        log.exception(f'代码审查任务 {task_id} 自动派发失败，任务保留 pending，可人工补发')
 
 
 @router.get('/{task_id}', summary='获取代码审查执行详情', dependencies=[DependsJwtAuth])

@@ -5,7 +5,9 @@ from unittest.mock import AsyncMock, patch
 import pytest
 
 from pydantic import ValidationError
+from starlette.background import BackgroundTasks
 
+from backend.app.code_review.api.v1.task import create_code_review_task
 from backend.app.code_review.crud.crud_task import code_review_task_dao
 from backend.app.code_review.model import CodeReviewTask
 from backend.app.code_review.schema.task import (
@@ -73,6 +75,23 @@ def test_create_returns_existing_task_id_on_conflict() -> None:
 
     assert task_id == 'existing-task-id'
     assert db.scalar.await_count == 2
+
+
+def test_create_schedules_dispatch_after_response() -> None:
+    db = AsyncMock()
+    background_tasks = BackgroundTasks()
+
+    with patch.object(
+        code_review_task_service,
+        'create',
+        AsyncMock(return_value=type('Result', (), {'task_id': 'new-task-id'})()),
+    ):
+        response = asyncio.run(create_code_review_task(background_tasks, db, build_task_param()))
+
+    assert response.data.task_id == 'new-task-id'
+    db.commit.assert_awaited_once()
+    assert len(background_tasks.tasks) == 1
+    assert background_tasks.tasks[0].args == ('new-task-id',)
 
 
 def test_task_list_orders_latest_first() -> None:
