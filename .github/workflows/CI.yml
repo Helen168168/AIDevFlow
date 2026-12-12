@@ -21,17 +21,15 @@ permissions:
   contents: read
   pull-requests: read
 
-# 工作任务
 jobs:
   quality-check:
-    name: 工程质量检查与构建
+    name: 工程质量检查、AI 代码审查与构建
 
-    # 运行环境
-    runs-on: ubuntu-latest
+    # 统一使用本地 Runner
+    runs-on: [self-hosted, Windows, X64]
 
-    timeout-minutes: 15
+    timeout-minutes: 30
 
-    # CI 环境不需要初始化本地 Git Hooks
     env:
       HUSKY: 0
 
@@ -40,11 +38,10 @@ jobs:
       - name: Checkout
         uses: actions/checkout@v6
 
-      # 2. 安装 pnpm
-
+      # 2. 初始化 pnpm
       - name: Setup pnpm
         uses: pnpm/action-setup@v6
-        with: 
+        with:
           package_json_file: frontend/package.json
 
       # 3. 初始化 Node.js 环境
@@ -60,12 +57,30 @@ jobs:
         working-directory: frontend
         run: pnpm install --frozen-lockfile
 
-      # 5. 工程质量检查及构建
-      - name: Quality check and build
+      # 5. 工程质量检查
+      - name: Quality check
         working-directory: frontend
-        run: pnpm check:all
+        run: pnpm check
 
-      # 6. 保存构建产物
+      # 6. AI 代码审查（仅针对可信 PR）
+      - name: AI code review
+        if: ${{ github.event_name == 'pull_request' }}
+        env:
+          CODE_REVIEW_API_URL: http://127.0.0.1:8001/api/v1/code-review/tasks
+          GH_TOKEN: ${{ github.token }}
+          REPOSITORY: ${{ github.repository }}
+          PR_NUMBER: ${{ github.event.pull_request.number }}
+          COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
+          CODE_REVIEW_POLL_TIMEOUT_SECONDS: 1200
+          CODE_REVIEW_POLL_INTERVAL_SECONDS: 5
+        run: python backend/scripts/ci/submit_code_review.py
+
+      # 7. 构建打包
+      - name: Build
+        working-directory: frontend
+        run: pnpm build
+
+      # 8. 保存构建产物
       - name: Upload build artifacts
         uses: actions/upload-artifact@v7
         with:
@@ -73,24 +88,3 @@ jobs:
           path: frontend/dist/
           retention-days: 7
           if-no-files-found: error
-
-  submit-code-review:
-    name: 提交代码审查任务
-    if: ${{ github.event_name == 'pull_request' && needs.quality-check.result == 'success' }}
-    needs: quality-check
-    runs-on: [self-hosted, Windows, X64]
-    timeout-minutes: 5
-    env:
-      CODE_REVIEW_API_URL: http://127.0.0.1:8001/api/v1/code-review/tasks
-      GH_TOKEN: ${{ github.token }}
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v6
-
-      - name: Build and submit review payload
-        env:
-          REPOSITORY: ${{ github.repository }}
-          PR_NUMBER: ${{ github.event.pull_request.number }}
-          COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
-        run: python backend/scripts/ci/submit_code_review.py

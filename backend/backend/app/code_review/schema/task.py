@@ -123,6 +123,17 @@ class CodeReviewReport(SchemaBase):
     unreviewed_files: list[UnreviewedCodeReviewFile] = Field(default_factory=list)
 
 
+class CodeReviewCiResult(SchemaBase):
+    """Minimal review state consumed by the GitHub Actions polling client."""
+
+    task_id: str
+    status: Literal['pending', 'running', 'succeeded', 'failed']
+    build_allowed: bool | None = None
+    blocking_reasons: list[str] = Field(default_factory=list)
+    report: CodeReviewReport | None = None
+    failure_reason: str | None = None
+
+
 class DispatchCodeReviewTaskResult(SchemaBase):
     """代码审查任务派发结果。"""
 

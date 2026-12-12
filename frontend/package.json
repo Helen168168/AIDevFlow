@@ -9,12 +9,9 @@
     "build": "vite build",
     "preview": "vite preview",
     "lint": "eslint .",
-    "lint:fix": "eslint . --fix",
-    "format": "prettier --write .",
     "format:check": "prettier --check .",
     "type:check": "vue-tsc --noEmit",
     "check": "pnpm lint && pnpm format:check && pnpm type:check",
-    "check:fix": "pnpm lint:fix && pnpm format && pnpm check",
     "check:all": "pnpm check && pnpm build",
     "prepare": "husky"
   },

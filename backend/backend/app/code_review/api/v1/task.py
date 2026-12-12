@@ -1,6 +1,7 @@
 from fastapi import APIRouter, status
 
 from backend.app.code_review.schema.task import (
+    CodeReviewCiResult,
     CodeReviewTaskExecutionDetail,
     CreateCodeReviewTaskParam,
     CreateCodeReviewTaskResult,
@@ -17,6 +18,18 @@ from backend.common.security.jwt import DependsJwtAuth
 from backend.database.db import CurrentSession
 
 router = APIRouter()
+
+
+@router.get('/{task_id}/ci-result', summary='Get the persisted code review result for CI')
+async def get_code_review_ci_result(
+    task_id: str,
+    db: CurrentSession,
+) -> ResponseSchemaModel[CodeReviewCiResult]:
+    """Expose the persisted review decision without the protected execution trace."""
+    result = await code_review_task_service.get_ci_result(db=db, task_id=task_id)
+    if result is None:
+        raise errors.NotFoundError(msg='Code review task does not exist')
+    return response_base.success(data=result)
 
 
 @router.get(
