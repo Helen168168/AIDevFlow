@@ -71,7 +71,7 @@ jobs:
           REPOSITORY: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
-          CODE_REVIEW_SUBMIT_TIMEOUT_SECONDS: 300
+          CODE_REVIEW_SUBMIT_TIMEOUT_SECONDS: 5000
         run: python backend/scripts/ci/submit_code_review.py
 
       # 7. 构建打包
