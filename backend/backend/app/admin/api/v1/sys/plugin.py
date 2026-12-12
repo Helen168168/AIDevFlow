@@ -35,7 +35,7 @@ async def install_plugin(
     query: Annotated[PluginInstallQueryParam, Query()],
     file: Annotated[UploadFile | None, File()] = None,
 ) -> ResponseModel:
-    plugin_name = await plugin_service.install(type=query.type, file=file, repo_url=query.repo_url)
+    plugin_name = await plugin_service.install(plugin_type=query.type, file=file, repo_url=query.repo_url)
     return response_base.success(
         res=CustomResponse(
             code=200,

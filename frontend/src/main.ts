@@ -1,5 +1,31 @@
 import { createApp, type Component } from 'vue'
-import ElementPlus from 'element-plus'
+import {
+  ElAlert,
+  ElButton,
+  ElCheckbox,
+  ElCheckboxGroup,
+  ElCol,
+  ElCollapse,
+  ElCollapseItem,
+  ElDatePicker,
+  ElDialog,
+  ElForm,
+  ElFormItem,
+  ElInput,
+  ElInputNumber,
+  ElLink,
+  ElOption,
+  ElPagination,
+  ElProgress,
+  ElRow,
+  ElSelect,
+  ElSwitch,
+  ElTabPane,
+  ElTable,
+  ElTableColumn,
+  ElTabs,
+  ElTag,
+} from 'element-plus'
 
 import App from './App.vue'
 import { setLoginRedirectHandler } from './infrastructure/request/loginRedirect'
@@ -34,7 +60,33 @@ setLoginRedirectHandler(async (redirectPath) => {
 await import('./permission')
 
 app.use(router)
-// 全量注册 Element Plus；后续如需减小打包体积可改为按需引入。
-app.use(ElementPlus)
+// 仅注册实际使用的 Element Plus 组件，便于 Rollup 移除未使用代码。
+;[
+  ElAlert,
+  ElButton,
+  ElCheckbox,
+  ElCheckboxGroup,
+  ElCol,
+  ElCollapse,
+  ElCollapseItem,
+  ElDatePicker,
+  ElDialog,
+  ElForm,
+  ElFormItem,
+  ElInput,
+  ElInputNumber,
+  ElLink,
+  ElOption,
+  ElPagination,
+  ElProgress,
+  ElRow,
+  ElSelect,
+  ElSwitch,
+  ElTabPane,
+  ElTable,
+  ElTableColumn,
+  ElTabs,
+  ElTag,
+].forEach((component) => app.use(component))
 // 将 Vue 应用挂载到 index.html 的 #app 节点。
 app.mount('#app')

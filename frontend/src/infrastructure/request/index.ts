@@ -52,11 +52,32 @@ service.interceptors.response.use(
     if (!axios.isAxiosError(error)) {
       return Promise.reject(error)
     }
+
+    const config = error.config as RetryRequestConfig | undefined
+    const responseData = error.response?.data as Partial<ApiResponse<unknown>> | undefined
+    const status = error.response?.status
+    const code = responseData?.code ?? status
+    const cannotRefresh =
+      !config || (config.notNeedToken ?? false) || config.url?.includes('auth/refresh')
+
+    // Axios 会将 HTTP 401 直接交给错误分支，因此 Token 刷新必须在这里触发。
+    if (code === 401 && !cannotRefresh) {
+      return refreshToken(config, service)
+    }
+
     let message = '请求失败，请稍后重试'
     if (error.code === 'ECONNABORTED') {
       message = '系统接口请求超时'
     } else if (error.message === 'Network Error') {
       message = '后端接口连接异常'
+    } else if (code === 401) {
+      message = responseData?.msg ?? '登录状态已失效，请重新登录'
+    } else if (code === 404) {
+      message = responseData?.msg ?? '请求的资源不存在'
+    } else if (code === 500) {
+      message = responseData?.msg ?? '服务器异常'
+    } else if (responseData?.msg) {
+      message = responseData.msg
     }
     ElMessage.error(message)
     return Promise.reject(error)

@@ -103,18 +103,18 @@ class TokenUsageService:
             await db.commit()
         rows = (await db.scalars(select(TokenUsage).order_by(TokenUsage.occurred_at.desc()))).all()
         calls = [TokenCall(
-            id=row.provider_call_id, providerCallId=row.provider_call_id,
-            projectId=row.project_id, projectName=row.project_name,
-            taskId=row.task_id, taskName=row.task_name, model=row.model,
-            inputTokens=row.input_tokens, outputTokens=row.output_tokens,
-            cachedInputTokens=row.cached_input_tokens,
-            cacheIncludedInInput=row.cache_included_in_input, strategy=row.strategy,
-            experimentId=row.experiment_id, retryOf=row.retry_of,
-            durationSeconds=row.duration_seconds, createdAt=row.occurred_at,
+            id=row.provider_call_id, provider_call_id=row.provider_call_id,
+            project_id=row.project_id, project_name=row.project_name,
+            task_id=row.task_id, task_name=row.task_name, model=row.model,
+            input_tokens=row.input_tokens, output_tokens=row.output_tokens,
+            cached_input_tokens=row.cached_input_tokens,
+            cache_included_in_input=row.cache_included_in_input, strategy=row.strategy,
+            experiment_id=row.experiment_id, retry_of=row.retry_of,
+            duration_seconds=row.duration_seconds, created_at=row.occurred_at,
         ) for row in rows]
         return TokenAnalysisData(
-            generatedAt=timezone.now(), importedCount=len(collected),
-            duplicateCount=len(collected) - len(unique), calls=calls,
+            generated_at=timezone.now(), imported_count=len(collected),
+            duplicate_count=len(collected) - len(unique), calls=calls,
         )
 
 
