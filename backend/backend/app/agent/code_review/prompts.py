@@ -1,6 +1,6 @@
 import json
 
-from backend.app.code_review.model import CodeReviewTask
+from backend.app.agent.code_review.state import CodeReviewInput
 from backend.app.code_review.service.diff_service import ReviewSide
 from backend.core.conf import settings
 
@@ -14,7 +14,7 @@ When evidence is insufficient, use needs_human_verification and state what evide
 
 
 def build_review_prompt(
-    task: CodeReviewTask,
+    task: CodeReviewInput,
     diff_batch: str,
     *,
     side: ReviewSide,

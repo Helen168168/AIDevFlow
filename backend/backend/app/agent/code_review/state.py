@@ -1,11 +1,23 @@
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
-from typing import Awaitable, Callable, TypedDict
+from typing import TypedDict
 
-from backend.app.code_review.model import CodeReviewTask
 from backend.app.code_review.schema.task import CodeReviewReport
 from backend.app.code_review.service.diff_service import PreparedDiff
 
 BatchProgressCallback = Callable[[list[dict[str, object]]], Awaitable[None]]
+
+
+@dataclass(frozen=True)
+class CodeReviewInput:
+    """Runtime-neutral input consumed by the code-review agent."""
+
+    repository: str
+    pull_request_number: int
+    commit_sha: str
+    commit_message: str
+    diff: str
+    ci_results: list[dict[str, object]] = field(default_factory=list)
 
 
 @dataclass
@@ -45,7 +57,7 @@ class AgentExecutionError(Exception):
 class CodeReviewState(TypedDict, total=False):
     """State passed between the explicit LangGraph workflow nodes."""
 
-    task: CodeReviewTask
+    task: CodeReviewInput
     batch_progress: BatchProgressCallback | None
     pull_request_diff: str
     prepared_diff: PreparedDiff

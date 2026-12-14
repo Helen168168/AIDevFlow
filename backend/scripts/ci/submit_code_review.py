@@ -1,13 +1,9 @@
-import json
+import asyncio
 import os
-import sys
-import urllib.error
-import urllib.parse
-import urllib.request
-from typing import Any
 
-
-GITHUB_API_URL = 'https://api.github.com'
+from backend.app.code_review.service.review_service import code_review_service
+from backend.common.log import log, setup_logging
+from backend.database.db import dispose_database
 
 
 def require_environment_variable(name: str) -> str:
@@ -17,133 +13,48 @@ def require_environment_variable(name: str) -> str:
     return value
 
 
-def request(
-    url: str,
-    *,
-    headers: dict[str, str] | None = None,
-    payload: dict[str, Any] | None = None,
-    timeout_seconds: float = 60,
-) -> bytes:
-    if timeout_seconds <= 0:
-        raise ValueError('Request timeout must be positive')
-    data = None if payload is None else json.dumps(payload, ensure_ascii=False).encode('utf-8')
-    request_headers = dict(headers or {})
-    if data is not None:
-        request_headers['Content-Type'] = 'application/json; charset=utf-8'
-
-    http_request = urllib.request.Request(
-        url,
-        data=data,
-        headers=request_headers,
-        method='POST' if data is not None else 'GET',
-    )
-    try:
-        with urllib.request.urlopen(http_request, timeout=timeout_seconds) as response:
-            return response.read()
-    except urllib.error.HTTPError as exc:
-        response_body = exc.read().decode('utf-8', errors='replace')
-        raise RuntimeError(f'{exc.code} response from {url}: {response_body}') from exc
-    except urllib.error.URLError as exc:
-        raise RuntimeError(f'Failed to request {url}: {exc.reason}') from exc
-    except TimeoutError as exc:
-        raise RuntimeError(f'Request to {url} timed out after {timeout_seconds:g} seconds') from exc
-
-
-def request_json(
-    url: str,
-    *,
-    headers: dict[str, str] | None = None,
-    payload: dict[str, Any] | None = None,
-    timeout_seconds: float = 60,
-) -> dict[str, Any]:
-    response = request(url, headers=headers, payload=payload, timeout_seconds=timeout_seconds)
-    try:
-        result = json.loads(response.decode('utf-8'))
-    except (UnicodeDecodeError, json.JSONDecodeError) as exc:
-        raise RuntimeError(f'Invalid JSON response from {url}') from exc
-    if not isinstance(result, dict):
-        raise RuntimeError(f'Expected a JSON object from {url}')
-    return result
-
-
-def main() -> None:
+async def run() -> int:
     repository = require_environment_variable('REPOSITORY')
     pull_request_number = int(require_environment_variable('PR_NUMBER'))
     commit_sha = require_environment_variable('COMMIT_SHA')
     github_token = require_environment_variable('GH_TOKEN')
-    code_review_api_url = require_environment_variable('CODE_REVIEW_API_URL')
 
-    repository_path = urllib.parse.quote(repository, safe='/')
-    github_headers = {
-        'Accept': 'application/vnd.github+json',
-        'Authorization': f'Bearer {github_token}',
-        'X-GitHub-Api-Version': '2022-11-28',
-        'User-Agent': 'AIDevFlow-code-review-CI',
-    }
-
-    diff_headers = {**github_headers, 'Accept': 'application/vnd.github.diff'}
-    diff_url = f'{GITHUB_API_URL}/repos/{repository_path}/pulls/{pull_request_number}'
-    diff = request(diff_url, headers=diff_headers).decode('utf-8')
-    print(f'Collected PR diff: {len(diff)} characters')
-
-    commit_url = f'{GITHUB_API_URL}/repos/{repository_path}/commits/{commit_sha}'
-    commit = request_json(commit_url, headers=github_headers)
-
-    ci_results: list[dict[str, Any]] = []
-    page = 1
-    while True:
-        checks_url = (
-            f'{GITHUB_API_URL}/repos/{repository_path}/commits/{commit_sha}'
-            f'/check-runs?per_page=100&page={page}'
+    try:
+        result = await code_review_service.review_pull_request(
+            repository=repository,
+            pull_request_number=pull_request_number,
+            commit_sha=commit_sha,
+            github_token=github_token,
         )
-        checks = request_json(checks_url, headers=github_headers)
-        check_runs = checks.get('check_runs')
-        if not isinstance(check_runs, list):
-            raise RuntimeError('GitHub response does not contain check_runs')
-        ci_results.extend(
-            {
-                'name': check.get('name'),
-                'status': check.get('status'),
-                'conclusion': check.get('conclusion'),
-                'details_url': check.get('details_url'),
-            }
-            for check in check_runs
-            if isinstance(check, dict)
+    finally:
+        await dispose_database()
+
+    if result.status != 'succeeded':
+        log.error(
+            f'[agent_execution] Code review failed task={result.task_id}: '
+            f'{result.failure_reason or "; ".join(result.blocking_reasons)}',
         )
-        if len(check_runs) < 100:
-            break
-        page += 1
+        return 2
+    if not result.build_allowed:
+        log.error(
+            f'[quality_gate] Code review rejected task={result.task_id}: '
+            f'{"; ".join(result.blocking_reasons)}',
+        )
+        return 1
 
-    commit_details = commit.get('commit')
-    if not isinstance(commit_details, dict) or not isinstance(commit_details.get('message'), str):
-        raise RuntimeError('GitHub response does not contain commit.message')
+    log.info(f'[quality_gate] Code review passed task={result.task_id}')
+    return 0
 
-    payload = {
-        'repository': repository,
-        'pull_request_number': pull_request_number,
-        'commit_sha': commit_sha,
-        'commit_message': commit_details['message'],
-        'diff': diff,
-        'ci_results': ci_results,
-    }
-    submit_timeout_seconds = float(os.environ.get('CODE_REVIEW_SUBMIT_TIMEOUT_SECONDS', '300'))
-    if submit_timeout_seconds <= 0:
-        raise RuntimeError('Code review submission timeout must be positive')
-    response = request_json(
-        code_review_api_url,
-        payload=payload,
-        timeout_seconds=submit_timeout_seconds,
-    )
-    response_data = response.get('data')
-    task_id = response_data.get('task_id') if isinstance(response_data, dict) else None
-    if not task_id:
-        raise RuntimeError('FastAPI response does not contain data.task_id')
-    print(f'Code review task accepted for background processing: {task_id}')
+
+def main() -> None:
+    setup_logging()
+    try:
+        exit_code = asyncio.run(run())
+    except Exception:
+        log.exception('[code_review_ci] Code review service invocation failed')
+        exit_code = 2
+    raise SystemExit(exit_code)
 
 
 if __name__ == '__main__':
-    try:
-        main()
-    except Exception as exc:
-        print(f'Failed to submit code review: {exc}', file=sys.stderr)
-        raise
+    main()

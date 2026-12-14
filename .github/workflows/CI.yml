@@ -62,24 +62,37 @@ jobs:
         working-directory: frontend
         run: pnpm check
 
-      # 6. AI 代码审查（仅针对可信 PR）
+      # 6. 初始化 Python 环境（仅代码审查需要）
+      - name: Setup Python
+        if: ${{ github.event_name == 'pull_request' }}
+        uses: actions/setup-python@v6
+        with:
+          python-version: '3.12'
+          cache: 'pip'
+          cache-dependency-path: backend/requirements.txt
+
+      - name: Install backend dependencies
+        if: ${{ github.event_name == 'pull_request' }}
+        working-directory: backend
+        run: python -m pip install -r requirements.txt
+
+      # 7. AI 代码审查（仅针对可信 PR）
       - name: AI code review
         if: ${{ github.event_name == 'pull_request' }}
+        working-directory: backend
         env:
-          CODE_REVIEW_API_URL: http://127.0.0.1:8001/api/v1/code-review/tasks
           GH_TOKEN: ${{ github.token }}
           REPOSITORY: ${{ github.repository }}
           PR_NUMBER: ${{ github.event.pull_request.number }}
           COMMIT_SHA: ${{ github.event.pull_request.head.sha }}
-          CODE_REVIEW_SUBMIT_TIMEOUT_SECONDS: 5000
-        run: python backend/scripts/ci/submit_code_review.py
+        run: python scripts/ci/submit_code_review.py
 
-      # 7. 构建打包
+      # 8. 构建打包
       - name: Build
         working-directory: frontend
         run: pnpm build
 
-      # 8. 保存构建产物
+      # 9. 保存构建产物
       - name: Upload build artifacts
         uses: actions/upload-artifact@v7
         with:

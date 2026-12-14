@@ -1,12 +1,12 @@
 import json
 import time
 
-from backend.app.code_review.model import CodeReviewTask
+from backend.app.agent.code_review.state import CodeReviewInput
 from backend.core.conf import settings
 from backend.core.path_conf import BASE_PATH
 
 
-def get_pull_request_diff(task: CodeReviewTask) -> str:
+def get_pull_request_diff(task: CodeReviewInput) -> str:
     """Get the PR change already collected and persisted by the CI integration."""
     if not task.diff.strip():
         raise ValueError('PR diff is empty')

@@ -1,13 +1,13 @@
 import asyncio
 
-from backend.app.code_review.model import CodeReviewTask
+from backend.app.agent.code_review.state import CodeReviewInput
 from backend.app.code_review.schema.task import CodeReviewReport, CodeReviewSuggestion
 from backend.app.code_review.service.agent_service import AgentResult, ProjectRuleSearch, code_review_agent_service
 from backend.app.code_review.service.diff_service import diff_preparation_service
 
 
-def build_model_task() -> CodeReviewTask:
-    return CodeReviewTask(
+def build_model_task() -> CodeReviewInput:
+    return CodeReviewInput(
         repository='openai/aidevflow',
         pull_request_number=12,
         commit_sha='a' * 40,
@@ -62,7 +62,7 @@ def test_diff_preparation_splits_batches_by_token_budget() -> None:
         for index in range(3)
     )
 
-    prepared = diff_preparation_service.prepare(diff, max_tokens=180, model='gpt-5-mini')
+    prepared = diff_preparation_service.prepare(diff, max_tokens=70, model='gpt-5-mini')
 
     assert len(prepared.batches) >= 2
     assert all(batch.content.startswith('diff --git ') for batch in prepared.batches)
@@ -90,7 +90,7 @@ def test_large_hunk_is_split_with_reconstructed_line_ranges() -> None:
         f'@@ -10,20 +20,20 @@ def demo():\n{body}'
     )
 
-    prepared = diff_preparation_service.prepare(diff, max_tokens=200, model='gpt-5-mini')
+    prepared = diff_preparation_service.prepare(diff, max_tokens=80, model='gpt-5-mini')
 
     assert len(prepared.batches) > 1
     headers = [line for batch in prepared.batches for line in batch.content.splitlines() if line.startswith('@@ ')]
@@ -141,9 +141,16 @@ def test_report_validation_rejects_location_outside_diff() -> None:
 
 def test_mock_agent_records_planned_and_completed_batches() -> None:
     task = build_model_task()
-    task.diff = (
-        'diff --git a/frontend/src/app.ts b/frontend/src/app.ts\n'
-        '@@ -1 +1 @@\n-old\n+new\n'
+    task = CodeReviewInput(
+        repository=task.repository,
+        pull_request_number=task.pull_request_number,
+        commit_sha=task.commit_sha,
+        commit_message=task.commit_message,
+        ci_results=task.ci_results,
+        diff=(
+            'diff --git a/frontend/src/app.ts b/frontend/src/app.ts\n'
+            '@@ -1 +1 @@\n-old\n+new\n'
+        ),
     )
     snapshots: list[list[dict[str, object]]] = []
 

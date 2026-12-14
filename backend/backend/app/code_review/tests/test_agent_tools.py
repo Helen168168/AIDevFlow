@@ -1,9 +1,9 @@
+from backend.app.agent.code_review.state import CodeReviewInput
 from backend.app.agent.code_review.tools import ProjectRuleSearch, get_pull_request_diff
-from backend.app.code_review.model import CodeReviewTask
 
 
 def test_get_pull_request_diff_reuses_persisted_task_input() -> None:
-    task = CodeReviewTask(
+    task = CodeReviewInput(
         repository='openai/aidevflow',
         pull_request_number=1,
         commit_sha='a' * 40,

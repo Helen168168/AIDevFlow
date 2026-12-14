@@ -1,11 +1,11 @@
 import asyncio
 
 from backend.app.agent.code_review.graph import code_review_graph
-from backend.app.code_review.model import CodeReviewTask
+from backend.app.agent.code_review.state import CodeReviewInput
 
 
 def test_code_review_graph_runs_all_business_steps_in_mock_mode() -> None:
-    task = CodeReviewTask(
+    task = CodeReviewInput(
         repository='openai/aidevflow',
         pull_request_number=1,
         commit_sha='a' * 40,

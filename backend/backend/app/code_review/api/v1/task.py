@@ -9,6 +9,7 @@ from backend.app.code_review.schema.task import (
     GetCodeReviewTaskDetail,
 )
 from backend.app.code_review.service.execution_service import code_review_execution_service
+from backend.app.code_review.service.review_service import code_review_service
 from backend.app.code_review.service.task_service import code_review_task_service
 from backend.common.exception import errors
 from backend.common.log import log
@@ -52,7 +53,7 @@ async def create_code_review_task(
     obj: CreateCodeReviewTaskParam,
 ) -> ResponseSchemaModel[CreateCodeReviewTaskResult]:
     """创建任务；相同仓库、PR 和提交 SHA 重复请求时返回已有任务 ID。"""
-    result = await code_review_task_service.create(db=db, obj=obj)
+    result = await code_review_service.create(db=db, obj=obj)
     await db.commit()
     background_tasks.add_task(_dispatch_code_review, result.task_id)
     return response_base.success(data=result)

@@ -9,12 +9,12 @@ from backend.app.agent.code_review.prompts import SYSTEM_PROMPT, build_review_pr
 from backend.app.agent.code_review.state import (
     AgentExecutionError,
     AgentResult,
+    CodeReviewInput,
     CodeReviewState,
     ModelUsage,
     quality_gate_reasons,
 )
 from backend.app.agent.code_review.tools import ProjectRuleSearch, get_pull_request_diff
-from backend.app.code_review.model import CodeReviewTask
 from backend.app.code_review.schema.task import (
     CodeReviewReport,
     ReviewedCodeReviewFile,
@@ -186,7 +186,7 @@ async def _publish_progress(state: CodeReviewState, executions: list[dict[str, o
 
 
 async def _review_batch(
-    task: CodeReviewTask,
+    task: CodeReviewInput,
     batch: DiffBatch,
     *,
     batch_number: int,
