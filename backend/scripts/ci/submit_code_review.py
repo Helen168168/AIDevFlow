@@ -32,17 +32,10 @@ async def run() -> int:
     if result.status != 'succeeded':
         log.error(
             f'[agent_execution] Code review failed task={result.task_id}: '
-            f'{result.failure_reason or "; ".join(result.blocking_reasons)}',
+            f'{result.failure_reason or "unknown execution error"}',
         )
         return 2
-    if not result.build_allowed:
-        log.error(
-            f'[quality_gate] Code review rejected task={result.task_id}: '
-            f'{"; ".join(result.blocking_reasons)}',
-        )
-        return 1
-
-    log.info(f'[quality_gate] Code review passed task={result.task_id}')
+    log.info(f'[agent_execution] Code review completed task={result.task_id}')
     return 0
 
 

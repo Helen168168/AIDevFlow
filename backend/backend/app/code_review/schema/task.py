@@ -139,8 +139,6 @@ class CodeReviewCiResult(SchemaBase):
 
     task_id: str
     status: Literal['pending', 'running', 'succeeded', 'failed']
-    build_allowed: bool | None = None
-    blocking_reasons: list[str] = Field(default_factory=list)
     report: CodeReviewReport | None = None
     failure_reason: str | None = None
 

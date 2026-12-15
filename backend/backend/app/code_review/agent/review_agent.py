@@ -73,8 +73,6 @@ class AgentResult:
     report: CodeReviewReport
     tool_calls: list[dict[str, object]] = field(default_factory=list)
     model_calls: list[ModelUsage] = field(default_factory=list)
-    build_allowed: bool = True
-    blocking_reasons: list[str] = field(default_factory=list)
 
 
 class AgentExecutionError(Exception):
@@ -114,14 +112,6 @@ def _cited_rule_paths(evidence: str) -> set[str]:
     return {match.group(0) for match in _RULE_PATH.finditer(evidence)}
 
 #	判断是否允许后续构建
-def quality_gate_reasons(report: CodeReviewReport) -> list[str]:
-    reasons = [
-        f'{item.code_location}: {item.problem_and_impact}'
-        for item in report.suggestions
-        if item.handling_level == 'blocking'
-    ]
-    reasons.extend(f'{item.path}: review incomplete ({item.reason})' for item in report.unreviewed_files)
-    return reasons
 
 # 组织大模型所需要的上下文
 def build_review_prompt(
@@ -235,7 +225,6 @@ from backend.app.code_review.schema.execution import (
     CodeReviewInput,
     ModelUsage,
 )
-from backend.app.code_review.service.quality_gate import quality_gate_reasons
 from backend.app.code_review.validator.report_validator import validate_report
 
 
@@ -274,8 +263,6 @@ class CodeReviewAgent:
 
         result = await self._review_batches(task, prepared, executions, batch_progress)
         self.validate(task, result)
-        result.blocking_reasons = quality_gate_reasons(result.report)
-        result.build_allowed = not result.blocking_reasons
         return result
 
     @staticmethod

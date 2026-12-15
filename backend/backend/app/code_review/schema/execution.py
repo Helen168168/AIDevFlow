@@ -30,8 +30,6 @@ class AgentResult:
     report: CodeReviewReport
     tool_calls: list[dict[str, object]] = field(default_factory=list)
     model_calls: list[ModelUsage] = field(default_factory=list)
-    build_allowed: bool = True
-    blocking_reasons: list[str] = field(default_factory=list)
 
 
 class AgentExecutionError(Exception):

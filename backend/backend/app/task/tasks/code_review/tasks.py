@@ -14,8 +14,7 @@ async def execute_code_review(task_id: str) -> dict[str, object]:
     return {
         'task_id': task_id,
         'status': result.status,
-        'build_allowed': result.build_allowed,
-        'blocking_reasons': result.blocking_reasons,
+        'failure_reason': result.failure_reason,
     }
 
 

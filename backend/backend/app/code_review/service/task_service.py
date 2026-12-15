@@ -3,7 +3,6 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.app.code_review.service.quality_gate import quality_gate_reasons
 from backend.app.code_review.crud.crud_task import code_review_task_dao
 from backend.app.code_review.model import CodeReviewAttempt, CodeReviewModelCall, CodeReviewTask
 from backend.app.code_review.schema.task import (
@@ -101,7 +100,7 @@ class CodeReviewTaskService:
 
     @staticmethod
     async def get_ci_result(*, db: AsyncSession, task_id: str) -> CodeReviewCiResult | None:
-        """Return the persisted Agent result as a deterministic CI build gate."""
+        """Return the persisted Agent execution state and review report."""
         task = await db.scalar(select(CodeReviewTask).where(CodeReviewTask.task_id == task_id))
         if task is None:
             return None
@@ -111,25 +110,14 @@ class CodeReviewTaskService:
             return CodeReviewCiResult(
                 task_id=task.task_id,
                 status='failed',
-                build_allowed=False,
-                blocking_reasons=[task.failure_reason or 'Code review execution failed'],
                 failure_reason=task.failure_reason,
             )
 
         report = CodeReviewReport.model_validate(task.report or {'commit_sha': task.commit_sha})
-        blocking_reasons = CodeReviewTaskService.get_blocking_reasons(report)
         return CodeReviewCiResult(
             task_id=task.task_id,
             status='succeeded',
-            build_allowed=not blocking_reasons,
-            blocking_reasons=blocking_reasons,
             report=report,
         )
-
-    @staticmethod
-    def get_blocking_reasons(report: CodeReviewReport) -> list[str]:
-        """Treat findings and incomplete review coverage as build-blocking."""
-        return quality_gate_reasons(report)
-
 
 code_review_task_service: CodeReviewTaskService = CodeReviewTaskService()

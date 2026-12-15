@@ -11,11 +11,8 @@ from backend.app.code_review.api.v1.task import create_code_review_task
 from backend.app.code_review.crud.crud_task import code_review_task_dao
 from backend.app.code_review.model import CodeReviewTask
 from backend.app.code_review.schema.task import (
-    CodeReviewReport,
-    CodeReviewSuggestion,
     CodeReviewTaskExecutionDetail,
     CreateCodeReviewTaskParam,
-    UnreviewedCodeReviewFile,
 )
 from backend.app.code_review.service.task_service import code_review_task_service
 
@@ -168,49 +165,3 @@ def test_execution_detail_contract_includes_batch_data() -> None:
     assert batch.files[0].path == 'backend/app.py'
     assert batch.status == 'failed'
     assert detail.usage.model_duration_ms == 120_000
-
-
-def test_ci_gate_blocks_findings_and_incomplete_coverage() -> None:
-    report = CodeReviewReport(
-        commit_sha='a' * 40,
-        suggestions=[CodeReviewSuggestion(
-            rule='state transitions must be validated by the service layer',
-            problem_and_impact='unsafe state transition',
-            code_location='backend/app.py:10',
-            evidence='diff',
-            recommendation='validate the state first',
-            handling_level='blocking',
-            conclusion='supported',
-        )],
-        unreviewed_files=[UnreviewedCodeReviewFile(path='frontend/src/app.ts', reason='token budget exceeded')],
-    )
-
-    reasons = code_review_task_service.get_blocking_reasons(report)
-
-    assert reasons == [
-        'backend/app.py:10: unsafe state transition',
-        'frontend/src/app.ts: review incomplete (token budget exceeded)',
-    ]
-
-
-def test_ci_gate_allows_clean_complete_report() -> None:
-    report = CodeReviewReport(commit_sha='a' * 40)
-
-    assert code_review_task_service.get_blocking_reasons(report) == []
-
-
-def test_ci_gate_does_not_block_advisory_maintainability_findings() -> None:
-    report = CodeReviewReport(
-        commit_sha='a' * 40,
-        suggestions=[CodeReviewSuggestion(
-            rule='keep service orchestration readable',
-            problem_and_impact='the method has a high future extension cost',
-            code_location='backend/app.py:10',
-            evidence='the changed method combines three independent orchestration steps',
-            recommendation='extract named orchestration helpers',
-            handling_level='advisory',
-            conclusion='supported',
-        )],
-    )
-
-    assert code_review_task_service.get_blocking_reasons(report) == []

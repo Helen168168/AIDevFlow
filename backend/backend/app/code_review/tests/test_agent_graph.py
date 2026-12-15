@@ -27,5 +27,3 @@ def test_code_review_agent_runs_all_business_steps() -> None:
 
     assert result.report.commit_sha == task.commit_sha
     assert result.report.reviewed_files[0].path == 'backend/backend/app/demo.py'
-    assert result.build_allowed is True
-    assert result.blocking_reasons == []

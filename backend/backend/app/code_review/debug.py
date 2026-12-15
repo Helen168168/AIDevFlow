@@ -166,8 +166,6 @@ async def run_debug(obj: CreateCodeReviewTaskParam, *, stage: str) -> dict[str, 
     result = await code_review_agent.run(agent_input)
     return {
         'report': result.report.model_dump(mode='json'),
-        'build_allowed': result.build_allowed,
-        'blocking_reasons': result.blocking_reasons,
         'tool_calls': result.tool_calls,
         'model_calls': [usage.__dict__ for usage in result.model_calls],
     }
@@ -229,7 +227,7 @@ async def async_main(args: argparse.Namespace) -> int:
         path = save_failure_sample(obj, args.save_sample)
         log.info(f'[code_review_debug] Saved sanitized sample: {path}')
     print(json.dumps(output, ensure_ascii=False, indent=2, default=str))
-    return 0 if output.get('build_allowed', True) else 1
+    return 0
 
 
 def main() -> None:

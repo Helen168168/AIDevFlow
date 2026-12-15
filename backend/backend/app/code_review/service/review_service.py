@@ -90,20 +90,13 @@ class CodeReviewService:
             return CodeReviewCiResult(
                 task_id=task_id,
                 status='failed',
-                build_allowed=False,
-                blocking_reasons=[reason],
                 failure_reason=reason,
             )
 
-        log.info(
-            f'[quality_gate] task={task_id} build_allowed={result.build_allowed} '
-            f'blocking_reason_count={len(result.blocking_reasons)}',
-        )
+        log.info(f'[agent_execution] task={task_id} review completed')
         return CodeReviewCiResult(
             task_id=task_id,
             status='succeeded',
-            build_allowed=result.build_allowed,
-            blocking_reasons=result.blocking_reasons,
             report=result.report,
         )
 

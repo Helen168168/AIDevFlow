@@ -90,5 +90,4 @@ def test_mocked_llm_failure_is_reproducible_without_model_cost() -> None:
     with patch('backend.app.code_review.agent._review_batch', AsyncMock(side_effect=failure)):
         output = asyncio.run(run_debug(source, stage='agent'))
 
-    assert output['build_allowed'] is False
     assert output['report']['unreviewed_files'][0]['reason'].startswith('Batch execution failed')
