@@ -70,9 +70,9 @@ def test_diff_preparation_keeps_only_documented_frontend_and_backend_scope() -> 
 
     prepared = diff_preparation_service.prepare(diff, max_tokens=1000, model='gpt-5-mini')
 
-    assert [batch.side for batch in prepared.batches] == ['frontend', 'backend']
+    assert [batch.side for batch in prepared.batches] == ['mixed']
     assert 'frontend/src/app.ts' in prepared.batches[0].content
-    assert 'backend/backend/app/demo.py' in prepared.batches[1].content
+    assert 'backend/backend/app/demo.py' in prepared.batches[0].content
     assert {item.path for item in prepared.skipped_files} == {
         'dist/app.js', 'assets/logo.png', '.github/workflows/ci.yml'
     }
@@ -92,7 +92,7 @@ def test_diff_preparation_splits_batches_by_token_budget() -> None:
     assert all(batch.side == 'backend' for batch in prepared.batches)
 
 
-def test_diff_preparation_never_mixes_frontend_and_backend() -> None:
+def test_diff_preparation_keeps_complete_pr_when_it_fits() -> None:
     diff = ''.join([
         'diff --git a/backend/backend/app/a.py b/backend/backend/app/a.py\n@@ -1 +1 @@\n-a\n+b\n',
         'diff --git a/frontend/src/a.ts b/frontend/src/a.ts\n@@ -1 +1 @@\n-a\n+b\n',
@@ -100,9 +100,10 @@ def test_diff_preparation_never_mixes_frontend_and_backend() -> None:
 
     prepared = diff_preparation_service.prepare(diff, max_tokens=1000, model='gpt-5-mini')
 
-    assert len(prepared.batches) == 2
-    assert 'backend/' not in prepared.batches[0].content
-    assert 'frontend/' not in prepared.batches[1].content
+    assert len(prepared.batches) == 1
+    assert prepared.batches[0].side == 'mixed'
+    assert 'backend/' in prepared.batches[0].content
+    assert 'frontend/' in prepared.batches[0].content
 
 
 def test_large_hunk_is_split_with_reconstructed_line_ranges() -> None:
@@ -135,6 +136,34 @@ def test_oversized_single_line_is_recorded_as_unreviewed_without_fragmenting_it(
 
     assert prepared.unreviewed_files[0].path == 'frontend/src/a.ts'
     assert all(huge_line not in batch.content for batch in prepared.batches)
+
+
+def test_binary_file_is_filtered_before_review_scope() -> None:
+    diff = (
+        'diff --git a/backend/backend/app/payload.py b/backend/backend/app/payload.py\n'
+        'GIT binary patch\nliteral 1\nA\n'
+    )
+
+    prepared = diff_preparation_service.prepare(diff, max_tokens=1000, model='gpt-5-mini')
+
+    assert not prepared.batches
+    assert prepared.skipped_files[0].path == 'backend/backend/app/payload.py'
+    assert '二进制' in prepared.skipped_files[0].reason
+
+
+def test_line_ranges_keep_hunks_separate_and_preserve_zero_ranges() -> None:
+    diff = (
+        'diff --git a/backend/backend/app/a.py b/backend/backend/app/a.py\n'
+        '@@ -0,0 +1,2 @@\n+one\n+two\n'
+        '@@ -10,2 +12,0 @@\n-old\n-lines\n'
+    )
+
+    prepared = diff_preparation_service.prepare(diff, max_tokens=1000, model='gpt-5-mini')
+
+    assert list(prepared.batches[0].line_ranges) == [
+        {'path': 'backend/backend/app/a.py', 'old_lines': '', 'new_lines': '1-2'},
+        {'path': 'backend/backend/app/a.py', 'old_lines': '10-11', 'new_lines': ''},
+    ]
 
 
 def test_report_validation_rejects_location_outside_diff() -> None:
@@ -373,7 +402,7 @@ def test_review_context_is_loaded_once_and_reused_for_all_batches() -> None:
         asyncio.run(code_review_agent.run(task))
 
     load.assert_called_once_with()
-    assert review.await_count == 2
+    assert review.await_count == 1
     prompts = [json.loads(call.kwargs['prompt']) for call in review.await_args_list]
     assert all(prompt['architecture_rule']['content'] == context.rule_content for prompt in prompts)
 

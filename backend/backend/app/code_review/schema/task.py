@@ -112,9 +112,10 @@ class SkippedCodeReviewFile(SchemaBase):
 
 
 class ReviewedCodeReviewFile(SchemaBase):
-    """A file included in at least one successfully completed review batch."""
+    """A file whose every planned fragment was reviewed successfully."""
 
     path: str
+    line_ranges: list[dict[str, str]] = Field(default_factory=list)
 
 
 class UnreviewedCodeReviewFile(SchemaBase):
@@ -122,6 +123,7 @@ class UnreviewedCodeReviewFile(SchemaBase):
 
     path: str
     reason: str
+    line_ranges: list[dict[str, str]] = Field(default_factory=list)
 
 
 class CodeReviewReport(SchemaBase):
@@ -162,10 +164,10 @@ class CodeReviewBatchExecution(SchemaBase):
     """Observable execution state for one diff review batch."""
 
     batch_number: int
-    side: Literal['frontend', 'backend']
+    side: Literal['frontend', 'backend', 'mixed']
     files: list[CodeReviewBatchFile] = Field(default_factory=list)
     estimated_input_tokens: int
-    status: Literal['not_started', 'running', 'completed', 'failed']
+    status: Literal['not_started', 'running', 'completed', 'failed', 'skipped']
     duration_ms: int | None = None
     error: str | None = None
 

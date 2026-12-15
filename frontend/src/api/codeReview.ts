@@ -32,9 +32,13 @@ export interface CodeReviewSuggestion {
 export interface CodeReviewReport {
   commit_sha: string
   suggestions?: CodeReviewSuggestion[]
-  reviewed_files?: Array<{ path: string }>
+  reviewed_files?: Array<{ path: string; line_ranges?: Array<Record<string, string>> }>
   skipped_files?: Array<{ path: string; reason: string }>
-  unreviewed_files?: Array<{ path: string; reason: string }>
+  unreviewed_files?: Array<{
+    path: string
+    reason: string
+    line_ranges?: Array<Record<string, string>>
+  }>
 }
 
 export interface CodeReviewToolCall {
@@ -55,10 +59,10 @@ export interface CodeReviewBatchFile {
 
 export interface CodeReviewBatchExecution {
   batch_number: number
-  side: 'frontend' | 'backend'
+  side: 'frontend' | 'backend' | 'mixed'
   files: CodeReviewBatchFile[]
   estimated_input_tokens: number
-  status: 'not_started' | 'running' | 'completed' | 'failed'
+  status: 'not_started' | 'running' | 'completed' | 'failed' | 'skipped'
   duration_ms: number | null
   error: string | null
 }

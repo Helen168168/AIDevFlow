@@ -36,6 +36,13 @@ def build_review_prompt(
         if side == 'frontend'
         else ['module placement', 'layer responsibilities', 'dependency direction', 'architecture constraints']
     )
+    if side == 'mixed':
+        focus = [
+            'module placement',
+            'component, composable, and layer responsibilities',
+            'dependency direction',
+            'architecture constraints',
+        ]
     focus.extend(
         [
             'reuse of shared components, methods, and infrastructure',

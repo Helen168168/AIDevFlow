@@ -1,4 +1,5 @@
 import asyncio
+import json
 import time
 
 from collections.abc import Awaitable, Callable
@@ -67,7 +68,13 @@ class CodeReviewAgent:
     def prepare(task: CodeReviewInput, *, reserved_tokens: int = 0) -> PreparedDiff:
         if not task.diff.strip():
             raise ValueError('PR diff is empty')
-        diff_budget = settings.CODE_REVIEW_DIFF_BATCH_MAX_TOKENS - reserved_tokens
+        request_budget = min(
+            settings.CODE_REVIEW_DIFF_BATCH_MAX_TOKENS,
+            settings.CODE_REVIEW_TASK_MAX_INPUT_TOKENS
+            + settings.CODE_REVIEW_OUTPUT_RESERVED_TOKENS
+            + settings.CODE_REVIEW_TOKEN_SAFETY_MARGIN,
+        )
+        diff_budget = request_budget - reserved_tokens
         if diff_budget <= 0:
             raise ValueError('Architecture rule and request overhead exceed the batch token budget')
         return diff_preparation_service.prepare(task.diff, max_tokens=diff_budget, model=settings.CODE_REVIEW_MODEL)
@@ -79,16 +86,31 @@ class CodeReviewAgent:
         batch_progress: BatchProgressCallback | None = None,
     ) -> AgentResult:
         context = load_review_context()
+        empty_prompt = build_review_prompt(
+            task, '', context=context, side='mixed', batch_number=1, batch_count=1
+        )
+        output_schema = json.dumps(CodeReviewReport.model_json_schema(), ensure_ascii=False)
         reserved_tokens = (
-            self._count_tokens(SYSTEM_PROMPT + context.rule_content)
+            self._count_tokens(SYSTEM_PROMPT + empty_prompt + output_schema)
             + settings.CODE_REVIEW_BATCH_REQUEST_OVERHEAD_TOKENS
+            + settings.CODE_REVIEW_OUTPUT_RESERVED_TOKENS
+            + settings.CODE_REVIEW_TOKEN_SAFETY_MARGIN
         )
         prepared = self.prepare(task, reserved_tokens=reserved_tokens)
         prompts = self._build_prompts(task, prepared, context)
         request_tokens = [
-            self._count_tokens(SYSTEM_PROMPT + prompt) + settings.CODE_REVIEW_BATCH_REQUEST_OVERHEAD_TOKENS
+            self._count_tokens(SYSTEM_PROMPT + prompt + output_schema)
+            + settings.CODE_REVIEW_BATCH_REQUEST_OVERHEAD_TOKENS
             for prompt in prompts
         ]
+        request_limit = min(
+            settings.CODE_REVIEW_DIFF_BATCH_MAX_TOKENS
+            - settings.CODE_REVIEW_OUTPUT_RESERVED_TOKENS
+            - settings.CODE_REVIEW_TOKEN_SAFETY_MARGIN,
+            settings.CODE_REVIEW_TASK_MAX_INPUT_TOKENS,
+        )
+        if any(tokens > request_limit for tokens in request_tokens):
+            raise ValueError('A prepared batch exceeds the complete request token budget')
         executions = self._build_executions(prepared, request_tokens)
         if batch_progress is not None:
             await batch_progress(executions)
@@ -138,26 +160,30 @@ class CodeReviewAgent:
         batch_progress: BatchProgressCallback | None,
     ) -> AgentResult:
         skipped = [SkippedCodeReviewFile(path=item.path, reason=item.reason) for item in prepared.skipped_files]
-        unreviewed = [
-            UnreviewedCodeReviewFile(path=item.path, reason=item.reason) for item in prepared.unreviewed_files
-        ]
+        unreviewed = [UnreviewedCodeReviewFile(
+            path=item.path, reason=item.reason, line_ranges=list(item.line_ranges)
+        ) for item in prepared.unreviewed_files]
         suggestions = []
         tool_calls: list[dict[str, object]] = []
         model_calls: list[ModelUsage] = []
-        reviewed_paths: list[str] = []
+        completed_batches: set[int] = set()
         consumed_tokens = 0
 
         for batch_number, batch in enumerate(prepared.batches, start=1):
             execution = executions[batch_number - 1]
             request_token_count = request_tokens[batch_number - 1]
             if consumed_tokens + request_token_count > settings.CODE_REVIEW_TASK_MAX_INPUT_TOKENS:
+                execution['status'] = 'skipped'
                 execution['error'] = 'Task input token budget exhausted'
                 unreviewed.extend(
-                    UnreviewedCodeReviewFile(path=path, reason=str(execution['error'])) for path in batch.paths
+                    UnreviewedCodeReviewFile(
+                        path=path,
+                        reason=str(execution['error']),
+                        line_ranges=[item for item in batch.line_ranges if item['path'] == path],
+                    ) for path in batch.paths
                 )
                 await _publish_progress(batch_progress, executions)
                 continue
-            consumed_tokens += request_token_count
             execution['status'] = 'running'
             execution['error'] = None
             await _publish_progress(batch_progress, executions)
@@ -173,8 +199,13 @@ class CodeReviewAgent:
                 model_calls.append(exc.model_usage)
                 tool_calls.extend(exc.tool_calls)
                 unreviewed.extend(
-                    UnreviewedCodeReviewFile(path=path, reason=f'Batch execution failed: {exc}') for path in batch.paths
+                    UnreviewedCodeReviewFile(
+                        path=path,
+                        reason=f'Batch execution failed: {exc}',
+                        line_ranges=[item for item in batch.line_ranges if item['path'] == path],
+                    ) for path in batch.paths
                 )
+                consumed_tokens += exc.model_usage.input_tokens or request_token_count
                 await _publish_progress(batch_progress, executions)
                 continue
             execution['status'] = 'completed'
@@ -182,8 +213,22 @@ class CodeReviewAgent:
             suggestions.extend(batch_result.report.suggestions)
             tool_calls.extend(batch_result.tool_calls)
             model_calls.extend(batch_result.model_calls)
-            reviewed_paths.extend(batch.paths)
+            actual_input = sum(call.input_tokens or 0 for call in batch_result.model_calls)
+            consumed_tokens += actual_input or request_token_count
+            completed_batches.add(batch_number)
             await _publish_progress(batch_progress, executions)
+
+        incomplete_paths = {item.path for item in unreviewed}
+        reviewed_files = []
+        for path in dict.fromkeys(path for batch in prepared.batches for path in batch.paths):
+            planned = {
+                index for index, batch in enumerate(prepared.batches, start=1) if path in batch.paths
+            }
+            if planned and planned <= completed_batches and path not in incomplete_paths:
+                ranges = [
+                    item for batch in prepared.batches for item in batch.line_ranges if item['path'] == path
+                ]
+                reviewed_files.append(ReviewedCodeReviewFile(path=path, line_ranges=ranges))
 
         return AgentResult(
             report=CodeReviewReport(
@@ -191,9 +236,11 @@ class CodeReviewAgent:
                 suggestions=list(
                     {(item.code_location, item.problem_and_impact): item for item in suggestions}.values()
                 ),
-                reviewed_files=[ReviewedCodeReviewFile(path=path) for path in dict.fromkeys(reviewed_paths)],
+                reviewed_files=reviewed_files,
                 skipped_files=skipped,
-                unreviewed_files=list({(item.path, item.reason): item for item in unreviewed}.values()),
+                unreviewed_files=list({
+                    (item.path, item.reason, repr(item.line_ranges)): item for item in unreviewed
+                }.values()),
             ),
             tool_calls=tool_calls,
             model_calls=model_calls,

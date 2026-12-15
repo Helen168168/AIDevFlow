@@ -67,6 +67,14 @@ def validate_report(
 
     changed_ranges = _changed_line_ranges(task.diff)
     reviewed_paths = {item.path for item in result.report.reviewed_files}
+    reviewed_ranges: dict[str, list[tuple[int, int]]] = {}
+    for item in result.report.reviewed_files:
+        for line_range in item.line_ranges:
+            value = line_range.get('new_lines', '')
+            if not value:
+                continue
+            start, _, end = value.partition('-')
+            reviewed_ranges.setdefault(item.path, []).append((int(start), int(end or start)))
     for suggestion in result.report.suggestions:
         locations = _parse_locations(suggestion.code_location)
         if not locations or any(location.path not in changed_ranges for location in locations):
@@ -81,6 +89,11 @@ def validate_report(
                 for changed_start, changed_end in changed_ranges[location.path]
             ):
                 raise ValueError(f'Review line is outside the supplied diff: {suggestion.code_location}')
+            if reviewed_ranges.get(location.path) and not any(
+                reviewed_start <= location.start_line <= location.end_line <= reviewed_end
+                for reviewed_start, reviewed_end in reviewed_ranges[location.path]
+            ):
+                raise ValueError(f'Review line is outside the reviewed scope: {suggestion.code_location}')
 
         cited_paths = set(_RULE_PATH.findall(f'{suggestion.rule}\n{suggestion.evidence}'))
         if any(path not in loaded_rule_paths for path in cited_paths):
