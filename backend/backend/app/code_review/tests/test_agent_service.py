@@ -7,9 +7,9 @@ from backend.app.code_review.agent import (
     AgentResult,
     CodeReviewInput,
     ModelUsage,
-    ProjectRuleSearch,
     build_review_prompt,
     code_review_agent,
+    load_review_context,
 )
 from backend.app.code_review.schema.task import CodeReviewReport, CodeReviewSuggestion
 from backend.app.code_review.service.diff_service import diff_preparation_service
@@ -29,31 +29,20 @@ def build_model_task() -> CodeReviewInput:
     )
 
 
-def test_rule_search_returns_real_path_and_records_trace() -> None:
-    search = ProjectRuleSearch()
-
-    result = search.search('命名')
-
-    assert 'docs/standards' in result
-    assert search.calls[0]['query'] == '命名'
-    assert search.calls[0]['succeeded'] is True
-    assert search.calls[0]['matched_paths']
-
-
 def test_review_prompt_requires_architecture_check_first() -> None:
     task = build_model_task()
+    context = load_review_context()
 
     prompt = json.loads(
-        build_review_prompt(task, task.diff, side='backend', batch_number=1, batch_count=1),
+        build_review_prompt(task, task.diff, context=context, side='backend', batch_number=1, batch_count=1),
     )
 
     assert prompt['review_order'][0] == 'architecture_and_layering'
     assert prompt['review_order'][1] == 'readability_maintainability_and_extension_cost'
-    assert prompt['excluded_review_scope'] == ['business_outcomes', 'test_coverage']
-    assert prompt['finding_requirements'] == ['rule', 'code_location', 'evidence', 'handling_level']
-    assert 'public_interface_contract' in prompt['conditional_review_scope']['required_basis']
-    assert prompt['mandatory_architecture_rule']['path'] == ARCHITECTURE_RULE_PATH
-    assert 'API / Router → Service → CRUD → Model → 数据库' in prompt['mandatory_architecture_rule']['content']
+    assert 'static_quality_gates' in prompt['excluded_review_scope']
+    assert 'problem_and_impact' in prompt['finding_requirements']
+    assert prompt['architecture_rule']['path'] == ARCHITECTURE_RULE_PATH
+    assert prompt['architecture_rule']['content'] == context.rule_content
 
 
 def test_agent_returns_report_for_original_commit() -> None:
@@ -231,8 +220,8 @@ def test_report_validation_accepts_common_location_formats_and_renames() -> None
     )
 
     for code_location in (
-        'backend/backend/app/new_name.py:1-3',
-        '`b/backend/backend/app/new_name.py#L1-L3`',
+        'backend/backend/app/new_name.py:1',
+        '`b/backend/backend/app/new_name.py#L1`',
         'backend/backend/app/new_name.py (new)',
         'backend/backend/app/new_name.py [added]',
         'backend/backend/app/new_name.py (modified)',
@@ -359,3 +348,81 @@ def test_agent_records_planned_and_completed_batches() -> None:
     assert snapshots[-1][0]['files'] == [
         {'path': 'frontend/src/app.ts', 'old_lines': '1', 'new_lines': '1'}
     ]
+
+
+def test_review_context_is_loaded_once_and_reused_for_all_batches() -> None:
+    task = build_model_task()
+    task = CodeReviewInput(
+        repository=task.repository,
+        pull_request_number=task.pull_request_number,
+        commit_sha=task.commit_sha,
+        commit_message=task.commit_message,
+        ci_results=[],
+        diff=(
+            'diff --git a/frontend/src/app.ts b/frontend/src/app.ts\n@@ -1 +1 @@\n-old\n+new\n'
+            'diff --git a/backend/backend/app/demo.py b/backend/backend/app/demo.py\n@@ -1 +1 @@\n-old\n+new\n'
+        ),
+    )
+    context = load_review_context()
+    batch_result = AgentResult(report=CodeReviewReport(commit_sha=task.commit_sha))
+
+    with (
+        patch('backend.app.code_review.agent.review_agent.load_review_context', return_value=context) as load,
+        patch('backend.app.code_review.agent._review_batch', AsyncMock(return_value=batch_result)) as review,
+    ):
+        asyncio.run(code_review_agent.run(task))
+
+    load.assert_called_once_with()
+    assert review.await_count == 2
+    prompts = [json.loads(call.kwargs['prompt']) for call in review.await_args_list]
+    assert all(prompt['architecture_rule']['content'] == context.rule_content for prompt in prompts)
+
+
+def test_report_validation_rejects_line_outside_changed_range() -> None:
+    task = build_model_task()
+    result = AgentResult(
+        report=CodeReviewReport(
+            commit_sha=task.commit_sha,
+            suggestions=[CodeReviewSuggestion(
+                rule='architecture layering',
+                problem_and_impact='location is not changed',
+                code_location='backend/backend/app/demo.py:2',
+                evidence=ARCHITECTURE_RULE_PATH,
+                recommendation='cite the changed line',
+                handling_level='blocking',
+                conclusion='supported',
+            )],
+        ),
+    )
+
+    try:
+        code_review_agent.validate(task, result)
+    except ValueError as exc:
+        assert 'line is outside' in str(exc)
+    else:
+        raise AssertionError('a finding line must belong to the supplied diff')
+
+
+def test_report_validation_rejects_rule_that_was_not_loaded() -> None:
+    task = build_model_task()
+    result = AgentResult(
+        report=CodeReviewReport(
+            commit_sha=task.commit_sha,
+            suggestions=[CodeReviewSuggestion(
+                rule='architecture layering',
+                problem_and_impact='an unspecified rule was cited',
+                code_location='backend/backend/app/demo.py:1',
+                evidence='docs/standards/naming.md',
+                recommendation='cite only the loaded architecture rule',
+                handling_level='advisory',
+                conclusion='needs_human_verification',
+            )],
+        ),
+    )
+
+    try:
+        code_review_agent.validate(task, result)
+    except ValueError as exc:
+        assert 'was not loaded' in str(exc)
+    else:
+        raise AssertionError('an unloaded rule citation must be rejected')

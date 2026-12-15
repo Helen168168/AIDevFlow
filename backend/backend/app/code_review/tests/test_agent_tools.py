@@ -1,4 +1,4 @@
-from backend.app.code_review.agent import CodeReviewInput, ProjectRuleSearch, code_review_agent
+from backend.app.code_review.agent import CodeReviewInput, code_review_agent
 
 
 def test_get_pull_request_diff_reuses_persisted_task_input() -> None:
@@ -15,13 +15,3 @@ def test_get_pull_request_diff_reuses_persisted_task_input() -> None:
     )
 
     assert code_review_agent.prepare(task).batches
-
-
-def test_project_rule_search_records_retrieved_paths() -> None:
-    search = ProjectRuleSearch()
-
-    result = search.search('命名')
-
-    assert 'docs/standards' in result
-    assert search.calls[0]['succeeded'] is True
-    assert search.calls[0]['matched_paths']
