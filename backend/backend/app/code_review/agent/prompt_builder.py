@@ -7,7 +7,7 @@ from backend.app.code_review.service.diff_service import ReviewSide
 from backend.core.conf import settings
 from backend.core.path_conf import BASE_PATH
 
-ARCHITECTURE_RULE_PATH = 'docs/architecture/框架代码逻辑说明.md'
+ARCHITECTURE_RULE_PATH = 'docs/architecture/infrastructure.md'
 ARCHITECTURE_RULE_FILE = BASE_PATH.parent / ARCHITECTURE_RULE_PATH
 
 
