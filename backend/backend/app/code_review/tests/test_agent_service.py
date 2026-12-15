@@ -1,8 +1,17 @@
 import asyncio
+import json
+from unittest.mock import AsyncMock, patch
 
-from backend.app.agent.code_review.state import CodeReviewInput
+from backend.app.code_review.agent import (
+    ARCHITECTURE_RULE_PATH,
+    AgentResult,
+    CodeReviewInput,
+    ModelUsage,
+    ProjectRuleSearch,
+    build_review_prompt,
+    code_review_agent,
+)
 from backend.app.code_review.schema.task import CodeReviewReport, CodeReviewSuggestion
-from backend.app.code_review.service.agent_service import AgentResult, ProjectRuleSearch, code_review_agent_service
 from backend.app.code_review.service.diff_service import diff_preparation_service
 
 
@@ -12,7 +21,10 @@ def build_model_task() -> CodeReviewInput:
         pull_request_number=12,
         commit_sha='a' * 40,
         commit_message='test worker',
-        diff='diff --git a/app.py b/app.py',
+        diff=(
+            'diff --git a/backend/backend/app/demo.py b/backend/backend/app/demo.py\n'
+            '@@ -1 +1 @@\n-old\n+new\n'
+        ),
         ci_results=[],
     )
 
@@ -28,12 +40,34 @@ def test_rule_search_returns_real_path_and_records_trace() -> None:
     assert search.calls[0]['matched_paths']
 
 
-def test_mock_agent_returns_report_for_original_commit() -> None:
-    result = asyncio.run(code_review_agent_service.run(build_model_task()))
+def test_review_prompt_requires_architecture_check_first() -> None:
+    task = build_model_task()
+
+    prompt = json.loads(
+        build_review_prompt(task, task.diff, side='backend', batch_number=1, batch_count=1),
+    )
+
+    assert prompt['review_order'][0] == 'architecture_and_layering'
+    assert prompt['review_order'][1] == 'readability_maintainability_and_extension_cost'
+    assert prompt['excluded_review_scope'] == ['business_outcomes', 'test_coverage']
+    assert prompt['finding_requirements'] == ['rule', 'code_location', 'evidence', 'handling_level']
+    assert 'public_interface_contract' in prompt['conditional_review_scope']['required_basis']
+    assert prompt['mandatory_architecture_rule']['path'] == ARCHITECTURE_RULE_PATH
+    assert 'API / Router → Service → CRUD → Model → 数据库' in prompt['mandatory_architecture_rule']['content']
+
+
+def test_agent_returns_report_for_original_commit() -> None:
+    task = build_model_task()
+    batch_result = AgentResult(
+        report=CodeReviewReport(commit_sha=task.commit_sha),
+        model_calls=[ModelUsage(model='test', duration_ms=0)],
+    )
+    with patch('backend.app.code_review.agent._review_batch', AsyncMock(return_value=batch_result)):
+        result = asyncio.run(code_review_agent.run(task))
 
     assert result.report.commit_sha == 'a' * 40
     assert result.report.suggestions == []
-    assert result.model_calls[0].model == 'mock'
+    assert result.model_calls[0].model == 'test'
 
 
 def test_diff_preparation_keeps_only_documented_frontend_and_backend_scope() -> None:
@@ -121,10 +155,12 @@ def test_report_validation_rejects_location_outside_diff() -> None:
             commit_sha=task.commit_sha,
             suggestions=[
                 CodeReviewSuggestion(
+                    rule='所有发现必须位于本次差异中',
                     problem_and_impact='可能出错',
                     code_location='other.py:1',
                     evidence='缺少证据',
                     recommendation='人工检查',
+                    handling_level='blocking',
                     conclusion='needs_human_verification',
                 )
             ],
@@ -132,14 +168,166 @@ def test_report_validation_rejects_location_outside_diff() -> None:
     )
 
     try:
-        code_review_agent_service.validate(task, result)
+        code_review_agent.validate(task, result)
     except ValueError as exc:
-        assert '不属于本次差异' in str(exc)
+        assert 'outside the supplied diff' in str(exc)
     else:
         raise AssertionError('应拒绝差异外的代码位置')
 
 
-def test_mock_agent_records_planned_and_completed_batches() -> None:
+def test_report_validation_accepts_multiple_deleted_locations() -> None:
+    task = CodeReviewInput(
+        repository='openai/aidevflow',
+        pull_request_number=12,
+        commit_sha='a' * 40,
+        commit_message='remove legacy agent',
+        ci_results=[],
+        diff=(
+            'diff --git a/backend/backend/app/agent/code_review/__init__.py '
+            'b/backend/backend/app/agent/code_review/__init__.py\n'
+            'deleted file mode 100644\n'
+            'diff --git a/backend/backend/app/agent/code_review/graph.py '
+            'b/backend/backend/app/agent/code_review/graph.py\n'
+            'deleted file mode 100644\n'
+        ),
+    )
+    result = AgentResult(
+        report=CodeReviewReport(
+            commit_sha=task.commit_sha,
+            suggestions=[
+                CodeReviewSuggestion(
+                    rule='legacy agent removal must remain complete',
+                    problem_and_impact='partial removal leaves dead imports',
+                    code_location=(
+                        'backend/backend/app/agent/code_review/__init__.py (deleted), '
+                        'backend/backend/app/agent/code_review/graph.py (deleted)'
+                    ),
+                    evidence='both deleted files are part of the supplied diff',
+                    recommendation='remove all legacy imports in the same change',
+                    handling_level='blocking',
+                    conclusion='supported',
+                )
+            ],
+        ),
+    )
+
+    code_review_agent.validate(task, result)
+
+
+def test_report_validation_accepts_common_location_formats_and_renames() -> None:
+    task = CodeReviewInput(
+        repository='openai/aidevflow',
+        pull_request_number=12,
+        commit_sha='a' * 40,
+        commit_message='rename module',
+        ci_results=[],
+        diff=(
+            'diff --git a/backend/backend/app/old_name.py b/backend/backend/app/new_name.py\n'
+            'similarity index 90%\n'
+            'rename from backend/backend/app/old_name.py\n'
+            'rename to backend/backend/app/new_name.py\n'
+            '@@ -1 +1 @@\n-old\n+new\n'
+        ),
+    )
+
+    for code_location in (
+        'backend/backend/app/new_name.py:1-3',
+        '`b/backend/backend/app/new_name.py#L1-L3`',
+        'backend/backend/app/new_name.py (new)',
+        'backend/backend/app/new_name.py [added]',
+        'backend/backend/app/new_name.py (modified)',
+        'backend/backend/app/new_name.py (新增文件)',
+        'backend/backend/app/new_name.py [created by this change]',
+        'backend/backend/app/old_name.py (renamed)',
+        'backend/backend/app/old_name.py [renamed]; backend/backend/app/new_name.py:L1',
+        'backend/backend/app/old_name.py (renamed) and backend/backend/app/new_name.py:1',
+    ):
+        result = AgentResult(
+            report=CodeReviewReport(
+                commit_sha=task.commit_sha,
+                suggestions=[CodeReviewSuggestion(
+                    rule='renames must preserve behavior',
+                    problem_and_impact='the renamed module changes behavior',
+                    code_location=code_location,
+                    evidence='the supplied diff changes the implementation',
+                    recommendation='keep the behavior stable',
+                    handling_level='blocking',
+                    conclusion='supported',
+                )],
+            ),
+        )
+
+        code_review_agent.validate(task, result)
+
+
+def test_report_validation_rejects_one_outside_location_among_valid_locations() -> None:
+    task = build_model_task()
+    result = AgentResult(
+        report=CodeReviewReport(
+            commit_sha=task.commit_sha,
+            suggestions=[CodeReviewSuggestion(
+                rule='all locations must be changed',
+                problem_and_impact='one cited file is outside the diff',
+                code_location='backend/backend/app/demo.py:1, backend/backend/app/other.py:2',
+                evidence='the finding cites two files',
+                recommendation='cite only changed files',
+                handling_level='blocking',
+                conclusion='supported',
+            )],
+        ),
+    )
+
+    try:
+        code_review_agent.validate(task, result)
+    except ValueError as exc:
+        assert 'outside the supplied diff' in str(exc)
+    else:
+        raise AssertionError('all reported locations must belong to the diff')
+
+
+def test_report_validation_parses_rule_paths_next_to_chinese_punctuation() -> None:
+    task = build_model_task()
+    result = AgentResult(
+        report=CodeReviewReport(
+            commit_sha=task.commit_sha,
+            suggestions=[CodeReviewSuggestion(
+                rule='architecture layering',
+                problem_and_impact='business logic is in the API layer',
+                code_location='backend/backend/app/demo.py:1',
+                evidence=f'违反 {ARCHITECTURE_RULE_PATH}，应移动到 Service。',
+                recommendation='move the logic to a service',
+                handling_level='blocking',
+                conclusion='supported',
+            )],
+        ),
+    )
+
+    code_review_agent.validate(task, result)
+
+
+def test_report_validation_accepts_mandatory_architecture_rule_citation() -> None:
+    task = build_model_task()
+    result = AgentResult(
+        report=CodeReviewReport(
+            commit_sha=task.commit_sha,
+            suggestions=[
+                CodeReviewSuggestion(
+                    rule='API / Router → Service → CRUD → Model → 数据库',
+                    problem_and_impact='API 层包含业务逻辑，破坏分层依赖方向',
+                    code_location='backend/backend/app/demo.py:1',
+                    evidence=f'{ARCHITECTURE_RULE_PATH} 要求业务逻辑放在 Service 层',
+                    recommendation='将业务逻辑移动到 Service 层',
+                    handling_level='blocking',
+                    conclusion='supported',
+                )
+            ],
+        ),
+    )
+
+    code_review_agent.validate(task, result)
+
+
+def test_agent_records_planned_and_completed_batches() -> None:
     task = build_model_task()
     task = CodeReviewInput(
         repository=task.repository,
@@ -157,7 +345,12 @@ def test_mock_agent_records_planned_and_completed_batches() -> None:
     async def record(batch_executions: list[dict[str, object]]) -> None:
         snapshots.append([dict(item) for item in batch_executions])
 
-    asyncio.run(code_review_agent_service.run(task, batch_progress=record))
+    batch_result = AgentResult(
+        report=CodeReviewReport(commit_sha=task.commit_sha),
+        model_calls=[ModelUsage(model='test', duration_ms=0)],
+    )
+    with patch('backend.app.code_review.agent._review_batch', AsyncMock(return_value=batch_result)):
+        asyncio.run(code_review_agent.run(task, batch_progress=record))
 
     assert snapshots[0][0]['status'] == 'not_started'
     assert snapshots[-1][0]['status'] == 'completed'

@@ -8,11 +8,9 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from backend.app.agent.code_review.nodes import acquire_changes, analyze_changes
-from backend.app.agent.code_review.prompts import SYSTEM_PROMPT, build_review_prompt
-from backend.app.agent.code_review.state import CodeReviewState
+from backend.app.code_review.agent.prompt_builder import build_review_prompt
+from backend.app.code_review.agent.review_agent import SYSTEM_PROMPT, code_review_agent
 from backend.app.code_review.schema.task import CreateCodeReviewTaskParam
-from backend.app.code_review.service.agent_service import code_review_agent_service
 from backend.app.code_review.service.github_service import github_data_service
 from backend.common.log import log, setup_logging
 from backend.core.conf import settings
@@ -133,15 +131,14 @@ def save_failure_sample(obj: CreateCodeReviewTaskParam, name: str) -> Path:
 
 
 async def run_debug(obj: CreateCodeReviewTaskParam, *, stage: str) -> dict[str, Any]:
-    agent_input = code_review_agent_service.build_input(obj)
-    state = CodeReviewState(task=agent_input, batch_progress=None)
-    acquired = await acquire_changes(state)
+    agent_input = code_review_agent.build_input(obj)
+    if not agent_input.diff.strip():
+        raise ValueError('PR diff is empty')
+    acquired = {'pull_request_diff': agent_input.diff}
     if stage == 'acquire':
         return acquired
-    state.update(acquired)  # type: ignore[typeddict-item]
-    analyzed = await analyze_changes(state)
+    prepared = code_review_agent.prepare(agent_input)
     if stage == 'analyze':
-        prepared = analyzed['prepared_diff']
         return {
             'batch_count': len(prepared.batches),
             'batches': [
@@ -152,7 +149,6 @@ async def run_debug(obj: CreateCodeReviewTaskParam, *, stage: str) -> dict[str, 
             'unreviewed_files': [item.__dict__ for item in prepared.unreviewed_files],
         }
     if stage == 'prompt':
-        prepared = analyzed['prepared_diff']
         if not prepared.batches:
             raise RuntimeError('No reviewable batch is available for prompt construction')
         batch = prepared.batches[0]
@@ -167,8 +163,7 @@ async def run_debug(obj: CreateCodeReviewTaskParam, *, stage: str) -> dict[str, 
             ),
         }
 
-    result = await code_review_agent_service.run(agent_input)
-    code_review_agent_service.validate(agent_input, result)
+    result = await code_review_agent.run(agent_input)
     return {
         'report': result.report.model_dump(mode='json'),
         'build_allowed': result.build_allowed,
@@ -181,7 +176,6 @@ async def run_debug(obj: CreateCodeReviewTaskParam, *, stage: str) -> dict[str, 
 def build_parser() -> argparse.ArgumentParser:
     parser = argparse.ArgumentParser(description='Run Code Review locally without FastAPI, Celery, or GitHub writes')
     parser.add_argument('source', choices=['local', 'pr', 'json', 'ci'])
-    parser.add_argument('--mode', choices=['mock', 'openai'], default='mock')
     parser.add_argument('--stage', choices=['agent', 'acquire', 'analyze', 'prompt'], default='agent')
     parser.add_argument('--repository')
     parser.add_argument('--pull-request', type=int)
@@ -221,9 +215,8 @@ async def _load_input(args: argparse.Namespace) -> CreateCodeReviewTaskParam:
 
 
 async def async_main(args: argparse.Namespace) -> int:
-    settings.CODE_REVIEW_AGENT_MODE = args.mode
-    if args.mode == 'openai' and not settings.OPENAI_API_KEY:
-        raise RuntimeError('OPENAI_API_KEY is required for --mode openai')
+    if args.stage == 'agent' and not settings.OPENAI_API_KEY:
+        raise RuntimeError('OPENAI_API_KEY is required to run the code review agent')
     obj = await _load_input(args)
     try:
         output = await run_debug(obj, stage=args.stage)

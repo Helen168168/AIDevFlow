@@ -174,10 +174,12 @@ def test_ci_gate_blocks_findings_and_incomplete_coverage() -> None:
     report = CodeReviewReport(
         commit_sha='a' * 40,
         suggestions=[CodeReviewSuggestion(
+            rule='state transitions must be validated by the service layer',
             problem_and_impact='unsafe state transition',
             code_location='backend/app.py:10',
             evidence='diff',
             recommendation='validate the state first',
+            handling_level='blocking',
             conclusion='supported',
         )],
         unreviewed_files=[UnreviewedCodeReviewFile(path='frontend/src/app.ts', reason='token budget exceeded')],
@@ -193,5 +195,22 @@ def test_ci_gate_blocks_findings_and_incomplete_coverage() -> None:
 
 def test_ci_gate_allows_clean_complete_report() -> None:
     report = CodeReviewReport(commit_sha='a' * 40)
+
+    assert code_review_task_service.get_blocking_reasons(report) == []
+
+
+def test_ci_gate_does_not_block_advisory_maintainability_findings() -> None:
+    report = CodeReviewReport(
+        commit_sha='a' * 40,
+        suggestions=[CodeReviewSuggestion(
+            rule='keep service orchestration readable',
+            problem_and_impact='the method has a high future extension cost',
+            code_location='backend/app.py:10',
+            evidence='the changed method combines three independent orchestration steps',
+            recommendation='extract named orchestration helpers',
+            handling_level='advisory',
+            conclusion='supported',
+        )],
+    )
 
     assert code_review_task_service.get_blocking_reasons(report) == []

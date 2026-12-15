@@ -1,5 +1,4 @@
-from backend.app.agent.code_review.state import CodeReviewInput
-from backend.app.agent.code_review.tools import ProjectRuleSearch, get_pull_request_diff
+from backend.app.code_review.agent import CodeReviewInput, ProjectRuleSearch, code_review_agent
 
 
 def test_get_pull_request_diff_reuses_persisted_task_input() -> None:
@@ -8,11 +7,14 @@ def test_get_pull_request_diff_reuses_persisted_task_input() -> None:
         pull_request_number=1,
         commit_sha='a' * 40,
         commit_message='test tool',
-        diff='diff --git a/a.py b/a.py\n',
+        diff=(
+            'diff --git a/backend/backend/app/a.py b/backend/backend/app/a.py\n'
+            '@@ -1 +1 @@\n-old\n+new\n'
+        ),
         ci_results=[],
     )
 
-    assert get_pull_request_diff(task) == task.diff
+    assert code_review_agent.prepare(task).batches
 
 
 def test_project_rule_search_records_retrieved_paths() -> None:

@@ -3,7 +3,7 @@ import asyncio
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
-from backend.app.agent.code_review.state import AgentExecutionError, ModelUsage
+from backend.app.code_review.agent import AgentExecutionError, ModelUsage
 from backend.app.code_review.debug import (
     SAMPLE_SHA,
     load_json_input,
@@ -12,7 +12,6 @@ from backend.app.code_review.debug import (
     sanitize_failure_sample,
 )
 from backend.app.code_review.schema.task import CreateCodeReviewTaskParam
-from backend.core.conf import settings
 
 FIXTURE = Path(__file__).parent / 'fixtures' / 'failures' / 'sanitized_model_failure.json'
 
@@ -88,10 +87,7 @@ def test_mocked_llm_failure_is_reproducible_without_model_cost() -> None:
         tool_calls=[],
     )
 
-    with (
-        patch.object(settings, 'CODE_REVIEW_AGENT_MODE', 'openai'),
-        patch('backend.app.agent.code_review.nodes._review_batch', AsyncMock(side_effect=failure)),
-    ):
+    with patch('backend.app.code_review.agent._review_batch', AsyncMock(side_effect=failure)):
         output = asyncio.run(run_debug(source, stage='agent'))
 
     assert output['build_allowed'] is False

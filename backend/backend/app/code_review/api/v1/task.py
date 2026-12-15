@@ -7,8 +7,11 @@ from backend.app.code_review.schema.task import (
     CreateCodeReviewTaskResult,
     DispatchCodeReviewTaskResult,
     GetCodeReviewTaskDetail,
+    LocalStagedReviewPreview,
+    LocalStagedReviewRequest,
 )
 from backend.app.code_review.service.execution_service import code_review_execution_service
+from backend.app.code_review.service.local_staged_service import LOCAL_REPOSITORY, read_staged_review
 from backend.app.code_review.service.review_service import code_review_service
 from backend.app.code_review.service.task_service import code_review_task_service
 from backend.common.exception import errors
@@ -53,6 +56,8 @@ async def create_code_review_task(
     obj: CreateCodeReviewTaskParam,
 ) -> ResponseSchemaModel[CreateCodeReviewTaskResult]:
     """创建任务；相同仓库、PR 和提交 SHA 重复请求时返回已有任务 ID。"""
+    if obj.repository == LOCAL_REPOSITORY:
+        raise errors.RequestError(msg='本地暂存区任务必须从本地审查入口创建')
     result = await code_review_service.create(db=db, obj=obj)
     await db.commit()
     background_tasks.add_task(_dispatch_code_review, result.task_id)
@@ -67,6 +72,30 @@ def _dispatch_code_review(task_id: str) -> None:
         dispatch_code_review(task_id)
     except Exception:
         log.exception(f'代码审查任务 {task_id} 自动派发失败，任务保留 pending，可人工补发')
+
+
+@router.get('/local/staged', summary='预览本地暂存文件', dependencies=[DependsJwtAuth])
+async def preview_local_staged_review() -> ResponseSchemaModel[LocalStagedReviewPreview]:
+    files, snapshot, _ = await read_staged_review()
+    return response_base.success(data=LocalStagedReviewPreview(files=files, snapshot=snapshot))
+
+
+@router.post(
+    '/local/staged',
+    summary='创建待分析的本地暂存区审查',
+    dependencies=[DependsJwtAuth],
+    status_code=status.HTTP_201_CREATED,
+)
+async def create_local_staged_review(
+    db: CurrentSession,
+    obj: LocalStagedReviewRequest,
+) -> ResponseSchemaModel[CreateCodeReviewTaskResult]:
+    _, snapshot, task = await read_staged_review()
+    if task is None or snapshot != obj.snapshot:
+        raise errors.ConflictError(msg='可审核的暂存内容已变化，请重新读取暂存区')
+    result = await code_review_service.create(db=db, obj=task)
+    await db.commit()
+    return response_base.success(data=result)
 
 
 @router.get('/{task_id}', summary='获取代码审查执行详情', dependencies=[DependsJwtAuth])

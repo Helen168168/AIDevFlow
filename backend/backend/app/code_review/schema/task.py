@@ -61,6 +61,15 @@ class CreateCodeReviewTaskParam(SchemaBase):
         return value.lower()
 
 
+class LocalStagedReviewPreview(SchemaBase):
+    files: list[str]
+    snapshot: str | None
+
+
+class LocalStagedReviewRequest(SchemaBase):
+    snapshot: str = Field(pattern=r'^[0-9a-f]{40}$')
+
+
 class CreateCodeReviewTaskResult(SchemaBase):
     """创建代码审查任务结果。"""
 
@@ -86,10 +95,12 @@ class GetCodeReviewTaskDetail(SchemaBase):
 class CodeReviewSuggestion(SchemaBase):
     """单条代码审查建议。"""
 
+    rule: str
     problem_and_impact: str
     code_location: str
     evidence: str
     recommendation: str
+    handling_level: Literal['blocking', 'advisory']
     conclusion: Literal['supported', 'needs_human_verification']
 
 

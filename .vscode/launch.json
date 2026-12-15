@@ -2,21 +2,21 @@
   "version": "0.2.0",
   "configurations": [
     {
-      "name": "Code Review: Local Diff (Mock)",
+      "name": "Code Review: Local Diff",
       "type": "debugpy",
       "request": "launch",
       "module": "backend.app.code_review.debug",
       "args": [
         "local",
-        "--base", "HEAD",
-        "--mode", "mock"
+        "--base", "HEAD"
       ],
       "console": "integratedTerminal",
       "cwd": "${workspaceFolder}/backend",
+      "envFile": "${workspaceFolder}/backend/backend/.env",
       "justMyCode": true
     },
     {
-      "name": "Code Review: Historical PR (Mock)",
+      "name": "Code Review: Historical PR",
       "type": "debugpy",
       "request": "launch",
       "module": "backend.app.code_review.debug",
@@ -27,30 +27,18 @@
         "--repository",
         "${input:codeReviewRepository}",
         "--pull-request",
-        "${input:codeReviewPullRequest}",
-        "--mode",
-        "mock"
+        "${input:codeReviewPullRequest}"
       ],
       "justMyCode": true
     },
     {
-      "name": "Code Review: JSON Fixture (Mock)",
+      "name": "Code Review: JSON Fixture",
       "type": "debugpy",
       "request": "launch",
       "module": "backend.app.code_review.debug",
       "cwd": "${workspaceFolder}/backend",
       "envFile": "${workspaceFolder}/backend/backend/.env",
-      "args": ["json", "--file", "${input:codeReviewFixture}", "--mode", "mock"],
-      "justMyCode": true
-    },
-    {
-      "name": "Code Review: JSON Fixture (OpenAI)",
-      "type": "debugpy",
-      "request": "launch",
-      "module": "backend.app.code_review.debug",
-      "cwd": "${workspaceFolder}/backend",
-      "envFile": "${workspaceFolder}/backend/backend/.env",
-      "args": ["json", "--file", "${input:codeReviewFixture}", "--mode", "openai"],
+      "args": ["json", "--file", "${input:codeReviewFixture}"],
       "justMyCode": true
     },
     {

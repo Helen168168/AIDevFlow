@@ -3,7 +3,11 @@ import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { getCodeReviewTaskDetail, type CodeReviewTaskDetail } from '@/api/codeReview'
 import AppShell from '@/components/appShell/AppShell.vue'
-import { buildFileExecutionResults, buildFileReviewResults } from './codeReviewDetail'
+import {
+  buildFileExecutionResults,
+  buildFileReviewResults,
+  prioritizeFilesWithSuggestions,
+} from './codeReviewDetail'
 
 defineOptions({ name: 'CodeReviewDetailView' })
 const route = useRoute()
@@ -17,7 +21,9 @@ const files = computed(() => buildFileReviewResults(detail.value?.report, batche
 const executionFiles = computed(() => buildFileExecutionResults(batches.value))
 const combinedFiles = computed(() => {
   const executions = new Map(executionFiles.value.map((item) => [item.path, item.batches]))
-  return files.value.map((file) => ({ ...file, executions: executions.get(file.path) ?? [] }))
+  return prioritizeFilesWithSuggestions(
+    files.value.map((file) => ({ ...file, executions: executions.get(file.path) ?? [] })),
+  )
 })
 const fileStatusFilter = ref('all')
 const filteredFiles = computed(() =>
@@ -59,6 +65,15 @@ const prUrl = computed(() =>
     ? `https://github.com/${detail.value.repository}/pull/${detail.value.pull_request_number}`
     : '#',
 )
+const reviewSource = computed(() => {
+  if (detail.value?.repository === 'local/staged') {
+    return '本地暂存区'
+  }
+  if (detail.value) {
+    return `${detail.value.repository} · PR #${detail.value.pull_request_number}`
+  }
+  return '代码变更'
+})
 watch([filteredFiles, filePageSize], () => {
   filePage.value = Math.min(
     filePage.value,
@@ -130,62 +145,64 @@ onBeforeUnmount(() => {
     </section>
     <div v-loading="loading" class="detail">
       <template v-if="detail">
-        <header class="top card">
-          <div>
-            <strong>{{ detail.repository }} #{{ detail.pull_request_number }}</strong>
-            <p>{{ detail.commit_message }}</p>
-          </div>
-          <div class="actions">
-            <ElLink :href="prUrl" target="_blank" type="primary">查看 PR ↗</ElLink
-            ><code>{{ detail.commit_sha.slice(0, 8) }}</code>
-          </div>
-        </header>
+        <div class="summary-row">
+          <section class="card report summary-report">
+            <div class="title">
+              <div>
+                <h2>报告结果 · {{ reviewSource }}</h2>
+                <p>{{ detail.commit_message }}</p>
+                <div class="report-meta">
+                  <span>{{
+                    detail.report ? `共 ${suggestions.length} 条审核建议` : '尚未生成完整报告'
+                  }}</span>
+                  <code>{{ detail.commit_sha.slice(0, 8) }}</code>
+                  <ElLink
+                    v-if="detail.repository !== 'local/staged'"
+                    :href="prUrl"
+                    target="_blank"
+                    type="primary"
+                    >查看 PR ↗</ElLink
+                  >
+                </div>
+              </div>
+              <ElTag :type="tagType(detail.status)">{{
+                statusLabels[detail.status] ?? detail.status
+              }}</ElTag>
+            </div>
+            <ElAlert
+              v-if="detail.failure_reason"
+              :title="detail.failure_reason"
+              type="error"
+              :closable="false"
+              show-icon
+            />
+            <ElAlert
+              v-else-if="detail.status === 'succeeded' && !suggestions.length"
+              title="本次审核未发现有充分依据的问题"
+              type="success"
+              :closable="false"
+              show-icon
+            />
+          </section>
 
-        <section class="card report">
-          <div class="title">
-            <div>
-              <h2>报告结果</h2>
-              <p>
-                {{ detail.report ? `共 ${suggestions.length} 条审核建议` : '尚未生成完整报告' }}
-              </p>
+          <section class="card usage-card">
+            <h2>Token 消耗汇总</h2>
+            <div class="run-info">
+              <div>
+                <span>模型</span><strong>{{ latestAttempt?.model ?? '—' }}</strong>
+              </div>
+              <div>
+                <span>总耗时</span><strong>{{ duration(detail.duration_ms) }}</strong>
+              </div>
+              <div>
+                <span>输入 Token</span><strong>{{ tokens(detail.usage.input_tokens) }}</strong>
+              </div>
+              <div>
+                <span>输出 Token</span><strong>{{ tokens(detail.usage.output_tokens) }}</strong>
+              </div>
             </div>
-            <ElTag :type="tagType(detail.status)">{{
-              statusLabels[detail.status] ?? detail.status
-            }}</ElTag>
-          </div>
-          <ElAlert
-            v-if="detail.failure_reason"
-            :title="detail.failure_reason"
-            type="error"
-            :closable="false"
-            show-icon
-          />
-          <ElAlert
-            v-else-if="detail.status === 'succeeded' && !suggestions.length"
-            title="本次审核未发现有充分依据的问题"
-            type="success"
-            :closable="false"
-            show-icon
-          />
-        </section>
-
-        <section class="card usage-card">
-          <h2>Token 消耗汇总</h2>
-          <div class="run-info">
-            <div>
-              <span>模型</span><strong>{{ latestAttempt?.model ?? '—' }}</strong>
-            </div>
-            <div>
-              <span>总耗时</span><strong>{{ duration(detail.duration_ms) }}</strong>
-            </div>
-            <div>
-              <span>输入 Token</span><strong>{{ tokens(detail.usage.input_tokens) }}</strong>
-            </div>
-            <div>
-              <span>输出 Token</span><strong>{{ tokens(detail.usage.output_tokens) }}</strong>
-            </div>
-          </div>
-        </section>
+          </section>
+        </div>
 
         <section class="card">
           <div class="title">
@@ -270,10 +287,17 @@ onBeforeUnmount(() => {
                         :type="item.conclusion === 'supported' ? 'danger' : 'warning'"
                         size="small"
                         effect="plain"
+                        >{{ item.conclusion === 'supported' ? '依据充分' : '需人工验证' }}</ElTag
+                      >
+                      <ElTag
+                        :type="item.handling_level === 'blocking' ? 'danger' : 'info'"
+                        size="small"
+                        effect="plain"
                         >{{
-                          item.conclusion === 'supported' ? '依据充分' : '需人工验证'
+                          item.handling_level === 'blocking' ? '必须处理' : '改进建议'
                         }}</ElTag><code>{{ item.code_location }}</code>
                     </div>
+                    <p><b>规则：</b>{{ item.rule }}</p>
                     <p><b>问题：</b>{{ item.problem_and_impact }}</p>
                     <p><b>依据：</b>{{ item.evidence }}</p>
                     <p><b>建议：</b>{{ item.recommendation }}</p>
@@ -458,6 +482,30 @@ onBeforeUnmount(() => {
   margin: 0;
   font-size: 17px;
 }
+.summary-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1.35fr) minmax(420px, 1fr);
+  gap: 16px;
+  margin-bottom: 16px;
+}
+.summary-row .card {
+  min-width: 0;
+  margin-bottom: 0;
+}
+.summary-report {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+}
+.report-meta {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin-top: 10px;
+  color: #7b879a;
+  font-size: 13px;
+}
 .top {
   align-items: flex-start;
 }
@@ -548,7 +596,7 @@ onBeforeUnmount(() => {
 }
 .run-info {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 10px;
   margin-top: 16px;
 }
@@ -565,6 +613,11 @@ onBeforeUnmount(() => {
   margin-bottom: 7px;
   color: #7b879a;
   font-size: 12px;
+}
+@media (max-width: 1100px) {
+  .summary-row {
+    grid-template-columns: 1fr;
+  }
 }
 @media (max-width: 820px) {
   .heading,

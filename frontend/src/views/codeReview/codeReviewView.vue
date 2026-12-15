@@ -3,7 +3,9 @@ import { ElMessage } from 'element-plus'
 import { onBeforeUnmount, onMounted, reactive, ref } from 'vue'
 import { useRouter } from 'vue-router'
 import {
+  createLocalStagedReview,
   dispatchCodeReviewTask,
+  getLocalStagedReview,
   getCodeReviewTasks,
   retryCodeReviewTask,
   type CodeReviewTask,
@@ -18,11 +20,13 @@ const loading = ref(false)
 const dispatchingTaskId = ref<string | null>(null)
 const dispatchedTaskIds = ref<Set<string>>(new Set())
 const tasks = ref<CodeReviewTask[]>([])
+const localReviewBusy = ref(false)
+const showLocalReview = import.meta.env.DEV
 const pagination = reactive({ currentPage: 1, pageSize: 20, total: 0 })
 let pollingTimer: ReturnType<typeof globalThis.setTimeout> | null = null
 const columns: CommonTableColumn<CodeReviewTask>[] = [
   { prop: 'repository', label: '仓库', minWidth: 190 },
-  { prop: 'pull_request_number', label: 'PR 编号', width: 100, align: 'center' },
+  { prop: 'pull_request_number', label: '来源', width: 120, align: 'center', slot: 'source' },
   { prop: 'commit_message', label: '提交信息', minWidth: 260, showOverflowTooltip: true },
   { prop: 'commit_sha', label: '提交 SHA', minWidth: 150, slot: 'commitSha' },
   { prop: 'status', label: '状态', width: 110, align: 'center', slot: 'status' },
@@ -104,6 +108,25 @@ function schedulePolling(): void {
 function openDetail(task: CodeReviewTask): void {
   void router.push({ name: 'code-review-detail', params: { taskId: task.task_id } })
 }
+async function loadLocalStaged(): Promise<void> {
+  if (localReviewBusy.value) {
+    return
+  }
+  localReviewBusy.value = true
+  try {
+    const { snapshot } = await getLocalStagedReview()
+    if (!snapshot) {
+      ElMessage.info('暂存区没有可审核的源码变更')
+      return
+    }
+    await createLocalStagedReview(snapshot)
+    pagination.currentPage = 1
+    await loadTasks()
+    ElMessage.success('暂存区已加入审查列表')
+  } finally {
+    localReviewBusy.value = false
+  }
+}
 function canDispatch(task: CodeReviewTask): boolean {
   return task.status === 'pending' || task.status === 'failed'
 }
@@ -144,9 +167,14 @@ onBeforeUnmount(() => {
       <div>
         <p>CODE REVIEW</p>
         <h1>代码审查</h1>
-        <span>查看由 GitHub Actions 提交的 PR 代码审查任务。</span>
+        <span>查看 PR 和本地暂存区的代码审查任务。</span>
       </div>
-      <ElButton :loading="loading" @click="loadTasks">刷新</ElButton>
+      <div>
+        <ElButton v-if="showLocalReview" :loading="localReviewBusy" @click="loadLocalStaged">
+          读取暂存区
+        </ElButton>
+        <ElButton :loading="loading" @click="loadTasks">刷新</ElButton>
+      </div>
     </section>
     <section class="panel">
       <CommonTable
@@ -159,6 +187,9 @@ onBeforeUnmount(() => {
         @page-change="changePage"
         @page-size-change="changePageSize"
       >
+        <template #source="{ row }">
+          {{ row.repository === 'local/staged' ? '本地暂存区' : `PR #${row.pull_request_number}` }}
+        </template>
         <template #commitSha="{ row }"
           ><code class="sha" :title="String(row.commit_sha)">{{
             String(row.commit_sha).slice(0, 12)
@@ -177,7 +208,13 @@ onBeforeUnmount(() => {
               :indeterminate="String(row.status) === 'running'"
               :duration="2"
               :show-text="false"
-            /><span>{{ progressLabels[String(row.status)] ?? row.status }}</span>
+            /><span>{{
+              row.repository === 'local/staged' &&
+              row.status === 'pending' &&
+              !dispatchedTaskIds.has(String(row.task_id))
+                ? '待开始分析'
+                : (progressLabels[String(row.status)] ?? row.status)
+            }}</span>
           </div></template
         >
         <template #ciResults="{ row }">{{
@@ -198,7 +235,9 @@ onBeforeUnmount(() => {
                 ? '已触发'
                 : String(row.status) === 'failed'
                   ? '重新触发分析'
-                  : '触发 Agent 分析'
+                  : row.repository === 'local/staged'
+                    ? '开始分析'
+                    : '触发 Agent 分析'
             }}</ElButton
           ></template
         >

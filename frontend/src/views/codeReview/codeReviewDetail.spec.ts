@@ -5,6 +5,7 @@ import {
   buildFileExecutionResults,
   buildFileReviewResults,
   formatChangedLines,
+  prioritizeFilesWithSuggestions,
 } from './codeReviewDetail'
 
 const emptyReport: CodeReviewReport = {
@@ -113,5 +114,44 @@ describe('code review detail file aggregation', () => {
         ],
       }),
     )
+  })
+
+  it('associates suggestions with files after removing model location annotations', () => {
+    const result = buildFileReviewResults(
+      {
+        ...emptyReport,
+        suggestions: [
+          {
+            rule: '新增模块必须遵循分层规则',
+            problem_and_impact: '业务逻辑放置错误',
+            code_location: 'src/new.ts (new)',
+            evidence: '新增文件包含业务逻辑',
+            recommendation: '移动到服务层',
+            handling_level: 'blocking',
+            conclusion: 'supported',
+          },
+        ],
+      },
+      [batch('completed', 'src/new.ts', '1—20')],
+    )
+
+    expect(result).toHaveLength(1)
+    expect(result[0]?.suggestions).toHaveLength(1)
+  })
+
+  it('places files with suggestions first while preserving order within each group', () => {
+    const files = [
+      { path: 'a.ts', suggestions: [] },
+      { path: 'b.ts', suggestions: [{}] as never[] },
+      { path: 'c.ts', suggestions: [] },
+      { path: 'd.ts', suggestions: [{}] as never[] },
+    ]
+
+    expect(prioritizeFilesWithSuggestions(files).map((item) => item.path)).toEqual([
+      'b.ts',
+      'd.ts',
+      'a.ts',
+      'c.ts',
+    ])
   })
 })

@@ -28,7 +28,13 @@ export interface FileExecutionResult {
 }
 
 function suggestionPath(suggestion: CodeReviewSuggestion): string {
-  return suggestion.code_location.split(':', 1)[0]?.trim() ?? ''
+  const firstLocation = suggestion.code_location.split(/[,;，；\n]|\band\b/i, 1)[0]?.trim() ?? ''
+  return firstLocation
+    .replace(/\s+(?:\([^\r\n()]{1,80}\)|\[[^\r\n[\]]{1,80}\])\s*$/, '')
+    .replace(/(?::L?\d+(?:-L?\d+)?|#L\d+(?:-L?\d+)?)$/, '')
+    .replace(/^[ab]\//, '')
+    .replace(/^`|`$/g, '')
+    .trim()
 }
 
 function addUnique(values: string[], value: string | null | undefined): void {
@@ -161,4 +167,17 @@ export function buildFileExecutionResults(
     }
   }
   return Array.from(files.values())
+}
+
+export function prioritizeFilesWithSuggestions<T extends { suggestions: CodeReviewSuggestion[] }>(
+  files: T[],
+): T[] {
+  return files
+    .map((file, index) => ({ file, index }))
+    .sort(
+      (left, right) =>
+        Number(right.file.suggestions.length > 0) - Number(left.file.suggestions.length > 0) ||
+        left.index - right.index,
+    )
+    .map(({ file }) => file)
 }

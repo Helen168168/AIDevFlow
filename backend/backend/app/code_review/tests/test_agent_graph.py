@@ -1,10 +1,11 @@
 import asyncio
+from unittest.mock import AsyncMock, patch
 
-from backend.app.agent.code_review.graph import code_review_graph
-from backend.app.agent.code_review.state import CodeReviewInput
+from backend.app.code_review.agent import AgentResult, CodeReviewInput, ModelUsage, code_review_agent
+from backend.app.code_review.schema.task import CodeReviewReport
 
 
-def test_code_review_graph_runs_all_business_steps_in_mock_mode() -> None:
+def test_code_review_agent_runs_all_business_steps() -> None:
     task = CodeReviewInput(
         repository='openai/aidevflow',
         pull_request_number=1,
@@ -17,22 +18,14 @@ def test_code_review_graph_runs_all_business_steps_in_mock_mode() -> None:
         ci_results=[],
     )
 
-    result = asyncio.run(code_review_graph.ainvoke({'task': task, 'batch_progress': None}))
+    batch_result = AgentResult(
+        report=CodeReviewReport(commit_sha=task.commit_sha),
+        model_calls=[ModelUsage(model='test', duration_ms=0)],
+    )
+    with patch('backend.app.code_review.agent._review_batch', AsyncMock(return_value=batch_result)):
+        result = asyncio.run(code_review_agent.run(task))
 
-    assert result['pull_request_diff'] == task.diff
-    assert result['report'].commit_sha == task.commit_sha
-    assert result['report'].reviewed_files[0].path == 'backend/backend/app/demo.py'
-    assert result['build_allowed'] is True
-    assert result['blocking_reasons'] == []
-
-
-def test_code_review_graph_has_explicit_workflow_nodes() -> None:
-    node_names = set(code_review_graph.get_graph().nodes)
-
-    assert {
-        'acquire_changes',
-        'analyze_changes',
-        'review_changes',
-        'validate_report',
-        'evaluate_quality_gate',
-    } <= node_names
+    assert result.report.commit_sha == task.commit_sha
+    assert result.report.reviewed_files[0].path == 'backend/backend/app/demo.py'
+    assert result.build_allowed is True
+    assert result.blocking_reasons == []

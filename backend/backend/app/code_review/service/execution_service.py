@@ -4,7 +4,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from backend.app.code_review.model import CodeReviewAttempt, CodeReviewModelCall, CodeReviewTask
-from backend.app.code_review.service.agent_service import AgentResult, ModelUsage
+from backend.app.code_review.schema.execution import AgentResult, ModelUsage
 from backend.core.conf import settings
 from backend.utils.timezone import timezone
 
@@ -34,7 +34,7 @@ class CodeReviewExecutionService:
         attempt = CodeReviewAttempt(
             task_pk=task.id,
             attempt_number=attempt_number,
-            model=settings.CODE_REVIEW_MODEL if settings.CODE_REVIEW_AGENT_MODE != 'mock' else 'mock',
+            model=settings.CODE_REVIEW_MODEL,
             instruction_version=settings.CODE_REVIEW_INSTRUCTION_VERSION,
             started_time=started_time,
         )

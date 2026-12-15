@@ -3,7 +3,7 @@ from typing import Any
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from backend.app.agent.code_review.state import quality_gate_reasons
+from backend.app.code_review.service.quality_gate import quality_gate_reasons
 from backend.app.code_review.crud.crud_task import code_review_task_dao
 from backend.app.code_review.model import CodeReviewAttempt, CodeReviewModelCall, CodeReviewTask
 from backend.app.code_review.schema.task import (

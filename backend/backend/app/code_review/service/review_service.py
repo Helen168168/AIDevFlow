@@ -2,12 +2,13 @@ import asyncio
 
 from sqlalchemy.ext.asyncio import AsyncSession
 
+from backend.app.code_review.agent.review_agent import code_review_agent
+from backend.app.code_review.schema.execution import ModelUsage
 from backend.app.code_review.schema.task import (
     CodeReviewCiResult,
     CreateCodeReviewTaskParam,
     CreateCodeReviewTaskResult,
 )
-from backend.app.code_review.service.agent_service import AgentExecutionError, ModelUsage, code_review_agent_service
 from backend.app.code_review.service.execution_service import code_review_execution_service
 from backend.app.code_review.service.github_service import github_data_service
 from backend.app.code_review.service.task_service import code_review_task_service
@@ -58,7 +59,7 @@ class CodeReviewService:
             return existing
 
         task, attempt = claimed
-        agent_input = code_review_agent_service.build_input(
+        agent_input = code_review_agent.build_input(
             CreateCodeReviewTaskParam(
                 repository=task.repository,
                 pull_request_number=task.pull_request_number,
@@ -75,12 +76,7 @@ class CodeReviewService:
 
         try:
             async with asyncio.timeout(settings.CODE_REVIEW_TASK_TIMEOUT_SECONDS):
-                result = await code_review_agent_service.run(agent_input, batch_progress=save_batch_progress)
-            try:
-                code_review_agent_service.validate(agent_input, result)
-            except ValueError as exc:
-                usage = result.model_calls[-1] if result.model_calls else ModelUsage(settings.CODE_REVIEW_MODEL, 0)
-                raise AgentExecutionError(str(exc), model_usage=usage, tool_calls=result.tool_calls) from exc
+                result = await code_review_agent.run(agent_input, batch_progress=save_batch_progress)
             async with async_db_session.begin() as db:
                 await code_review_execution_service.succeed(db, task, attempt, result)
         except Exception as exc:

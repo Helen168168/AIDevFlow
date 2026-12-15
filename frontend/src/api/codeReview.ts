@@ -20,10 +20,12 @@ export interface CodeReviewTask extends Record<string, unknown> {
 }
 
 export interface CodeReviewSuggestion {
+  rule: string
   problem_and_impact: string
   code_location: string
   evidence: string
   recommendation: string
+  handling_level: 'blocking' | 'advisory'
   conclusion: 'supported' | 'needs_human_verification'
 }
 
@@ -103,6 +105,19 @@ export interface CodeReviewTaskPage {
 export interface DispatchCodeReviewTaskResult {
   task_id: string
   dispatched: boolean
+}
+
+export interface LocalStagedReviewPreview {
+  files: string[]
+  snapshot: string | null
+}
+
+export function getLocalStagedReview(): Promise<LocalStagedReviewPreview> {
+  return request({ url: 'code-review/tasks/local/staged', method: 'get' })
+}
+
+export function createLocalStagedReview(snapshot: string): Promise<{ task_id: string }> {
+  return request({ url: 'code-review/tasks/local/staged', method: 'post', data: { snapshot } })
 }
 
 export function getCodeReviewTasks(page: number, size: number): Promise<CodeReviewTaskPage> {

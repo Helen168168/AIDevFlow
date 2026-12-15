@@ -47,6 +47,10 @@ COPY deploy/supervisor/supervisord.conf /etc/supervisor/supervisord.conf
 # === FastAPI server image ===
 FROM base_server AS fba_server
 
+RUN apt-get update \
+    && apt-get install -y --no-install-recommends git \
+    && rm -rf /var/lib/apt/lists/*
+
 COPY deploy/supervisor/fba_server.conf /etc/supervisor/conf.d/
 
 RUN mkdir -p /var/log/fba
