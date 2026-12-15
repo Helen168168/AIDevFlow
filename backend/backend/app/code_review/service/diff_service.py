@@ -40,6 +40,10 @@ class DiffPreparationService:
     _FRONTEND_SUFFIXES = {'.vue', '.ts', '.js'}
 
     @classmethod
+    def count_tokens(cls, value: str, *, model: str) -> int:
+        return cls._token_counter(model)(value)
+
+    @classmethod
     def prepare(cls, diff: str, *, max_tokens: int, model: str) -> PreparedDiff:
         if max_tokens <= 0:
             raise ValueError('max_tokens must be positive')

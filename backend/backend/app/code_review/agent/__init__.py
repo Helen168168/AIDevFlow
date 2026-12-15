@@ -1,6 +1,10 @@
-from backend.app.code_review.agent.prompt_builder import build_review_prompt
+from backend.app.code_review.agent.prompt_builder import (
+    ARCHITECTURE_RULE_PATH,
+    ReviewContext,
+    build_review_prompt,
+    load_review_context,
+)
 from backend.app.code_review.agent.review_agent import SYSTEM_PROMPT, CodeReviewAgent, code_review_agent
-from backend.app.code_review.agent.tools.rule_search import ProjectRuleSearch
 from backend.app.code_review.schema.execution import AgentExecutionError, AgentResult, CodeReviewInput, ModelUsage
 
 # Backward-compatible test seam for callers that patch the former module-level function.
@@ -9,7 +13,7 @@ _review_batch = __import__(
 )._review_batch
 
 __all__ = [
-    'AgentExecutionError', 'AgentResult', 'CodeReviewAgent', 'CodeReviewInput', 'ModelUsage',
-    'ProjectRuleSearch', 'SYSTEM_PROMPT', '_review_batch', 'build_review_prompt',
-    'code_review_agent',
+    'ARCHITECTURE_RULE_PATH', 'AgentExecutionError', 'AgentResult', 'CodeReviewAgent',
+    'CodeReviewInput', 'ModelUsage', 'ReviewContext', 'SYSTEM_PROMPT', '_review_batch',
+    'build_review_prompt', 'code_review_agent', 'load_review_context',
 ]

@@ -8,7 +8,7 @@ import subprocess
 from pathlib import Path
 from typing import Any
 
-from backend.app.code_review.agent.prompt_builder import build_review_prompt
+from backend.app.code_review.agent.prompt_builder import build_review_prompt, load_review_context
 from backend.app.code_review.agent.review_agent import SYSTEM_PROMPT, code_review_agent
 from backend.app.code_review.schema.task import CreateCodeReviewTaskParam
 from backend.app.code_review.service.github_service import github_data_service
@@ -157,6 +157,7 @@ async def run_debug(obj: CreateCodeReviewTaskParam, *, stage: str) -> dict[str, 
             'user_prompt': build_review_prompt(
                 agent_input,
                 batch.content,
+                context=load_review_context(),
                 side=batch.side,
                 batch_number=1,
                 batch_count=len(prepared.batches),
