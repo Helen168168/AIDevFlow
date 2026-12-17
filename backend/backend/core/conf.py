@@ -6,7 +6,7 @@ from typing import Any, Literal
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
-from backend.core.path_conf import ENV_EXAMPLE_FILE_PATH, ENV_FILE_PATH
+from backend.core.path_conf import ENV_EXAMPLE_FILE_PATH, ENV_FILE_PATH, SHARED_ENV_FILE_PATH
 from backend.plugin.settings_source import PluginSettingsSource
 
 
@@ -14,7 +14,7 @@ class Settings(BaseSettings):
     """全局配置"""
 
     model_config = SettingsConfigDict(
-        env_file=ENV_FILE_PATH,
+        env_file=(ENV_FILE_PATH, SHARED_ENV_FILE_PATH),
         env_file_encoding='utf-8',
         extra='allow',
         case_sensitive=True,
@@ -291,6 +291,7 @@ class Settings(BaseSettings):
     CODE_REVIEW_TASK_MAX_INPUT_TOKENS: int = 900000
     CODE_REVIEW_TASK_TIMEOUT_SECONDS: int = 1800
     CODE_REVIEW_RUNNING_STALE_SECONDS: int = 900
+    CODE_REVIEW_CI_TOKEN: str = ''
     OPENAI_BASE_URL: str = 'https://api.openai.com/v1'
     OPENAI_API_KEY: str = ''
 

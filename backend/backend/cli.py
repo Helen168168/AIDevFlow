@@ -36,6 +36,7 @@ from backend.core.path_conf import (
     PLUGIN_DIR,
     POSTGRESQL_SCRIPT_DIR,
     RELOAD_LOCK_FILE,
+    SHARED_ENV_FILE_PATH,
 )
 from backend.database.db import (
     async_db_session,
@@ -92,7 +93,7 @@ def setup_env_file() -> bool:
         env_content = Path(ENV_EXAMPLE_FILE_PATH).read_text(encoding='utf-8')
         console.note('配置数据库连接信息...')
         db_host = Prompt.ask('数据库主机', default='127.0.0.1')
-        db_port = Prompt.ask('数据库端口', default='5432')
+        db_port = Prompt.ask('数据库端口', default='5434')
         db_user = Prompt.ask('数据库用户名', default='postgres')
         db_password = Prompt.ask('数据库密码', password=True, default='123456')
         console.note('配置 Redis 连接信息...')
@@ -105,7 +106,6 @@ def setup_env_file() -> bool:
         console.info('写入 .env 文件...')
         env_content = env_content.replace("DATABASE_HOST='127.0.0.1'", f"DATABASE_HOST='{db_host}'")
         settings.DATABASE_HOST = db_host
-        env_content = env_content.replace('DATABASE_PORT=5432', f'DATABASE_PORT={db_port}')
         settings.DATABASE_PORT = db_port
         env_content = env_content.replace("DATABASE_USER='postgres'", f"DATABASE_USER='{db_user}'")
         settings.DATABASE_USER = db_user
@@ -122,6 +122,7 @@ def setup_env_file() -> bool:
         env_content = re.sub(r"TOKEN_SECRET_KEY='[^']*'", f"TOKEN_SECRET_KEY='{token_secret}'", env_content)
         settings.TOKEN_SECRET_KEY = token_secret
         Path(ENV_FILE_PATH).write_text(env_content, encoding='utf-8')
+        Path(SHARED_ENV_FILE_PATH).write_text(f'DATABASE_PORT={db_port}\n', encoding='utf-8')
         console.tip('.env 文件创建成功')
     except Exception as e:
         console.caution(f'.env 文件创建失败: {e}')

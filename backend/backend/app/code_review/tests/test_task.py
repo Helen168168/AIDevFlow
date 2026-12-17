@@ -7,14 +7,17 @@ import pytest
 from pydantic import ValidationError
 from starlette.background import BackgroundTasks
 
-from backend.app.code_review.api.v1.task import create_code_review_task
+from backend.app.code_review.api.v1.task import create_code_review_task, router
 from backend.app.code_review.crud.crud_task import code_review_task_dao
 from backend.app.code_review.model import CodeReviewTask
 from backend.app.code_review.schema.task import (
     CodeReviewTaskExecutionDetail,
     CreateCodeReviewTaskParam,
 )
+from backend.app.code_review.security import verify_code_review_ci_token
 from backend.app.code_review.service.task_service import code_review_task_service
+from backend.common.exception import errors
+from backend.core.conf import settings
 
 
 def build_task_param() -> CreateCodeReviewTaskParam:
@@ -34,6 +37,38 @@ def build_task_param() -> CreateCodeReviewTaskParam:
             },
         ],
     )
+
+
+def test_ci_token_auth_accepts_configured_token() -> None:
+    with patch.object(settings, 'CODE_REVIEW_CI_TOKEN', 'ci-secret'):
+        asyncio.run(verify_code_review_ci_token('ci-secret'))
+
+
+@pytest.mark.parametrize('token', [None, '', 'wrong-secret'])
+def test_ci_token_auth_rejects_missing_or_invalid_token(token: str | None) -> None:
+    with (
+        patch.object(settings, 'CODE_REVIEW_CI_TOKEN', 'ci-secret'),
+        pytest.raises(errors.TokenError),
+    ):
+        asyncio.run(verify_code_review_ci_token(token))
+
+
+def test_ci_token_auth_fails_closed_without_configuration() -> None:
+    with (
+        patch.object(settings, 'CODE_REVIEW_CI_TOKEN', ''),
+        pytest.raises(errors.TokenError),
+    ):
+        asyncio.run(verify_code_review_ci_token('any-token'))
+
+
+@pytest.mark.parametrize(
+    ('path', 'method'),
+    [('', 'POST'), ('/{task_id}/ci-result', 'GET')],
+)
+def test_ci_routes_require_independent_token_auth(path: str, method: str) -> None:
+    route = next(route for route in router.routes if route.path == path and method in route.methods)
+
+    assert any(dependency.dependency is verify_code_review_ci_token for dependency in route.dependencies)
 
 
 def test_task_param_normalizes_idempotency_fields() -> None:

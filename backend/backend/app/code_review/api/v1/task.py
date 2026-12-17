@@ -10,6 +10,7 @@ from backend.app.code_review.schema.task import (
     LocalStagedReviewPreview,
     LocalStagedReviewRequest,
 )
+from backend.app.code_review.security import DependsCodeReviewCiAuth
 from backend.app.code_review.service.execution_service import code_review_execution_service
 from backend.app.code_review.service.local_staged_service import LOCAL_REPOSITORY, read_staged_review
 from backend.app.code_review.service.review_service import code_review_service
@@ -24,7 +25,11 @@ from backend.database.db import CurrentSession
 router = APIRouter()
 
 
-@router.get('/{task_id}/ci-result', summary='Get the persisted code review result for CI')
+@router.get(
+    '/{task_id}/ci-result',
+    summary='Get the persisted code review result for CI',
+    dependencies=[DependsCodeReviewCiAuth],
+)
 async def get_code_review_ci_result(
     task_id: str,
     db: CurrentSession,
@@ -49,7 +54,12 @@ async def get_code_review_tasks(
     return response_base.success(data=page_data)
 
 
-@router.post('', summary='接收 GitHub PR 代码审查任务', status_code=status.HTTP_201_CREATED)
+@router.post(
+    '',
+    summary='接收 GitHub PR 代码审查任务',
+    dependencies=[DependsCodeReviewCiAuth],
+    status_code=status.HTTP_201_CREATED,
+)
 async def create_code_review_task(
     background_tasks: BackgroundTasks,
     db: CurrentSession,

@@ -16,3 +16,4 @@ superpowers/
 .codegraph/
 .pi/
 .env.server
+.env

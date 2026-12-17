@@ -3,6 +3,12 @@ from pathlib import Path
 # 项目根目录
 BASE_PATH = Path(__file__).resolve().parent.parent
 
+# 项目根目录
+PROJECT_PATH = BASE_PATH.parent
+
+# Docker Compose 与 Python 应用共享的环境变量文件
+SHARED_ENV_FILE_PATH = PROJECT_PATH / '.env'
+
 # 环境变量文件
 ENV_FILE_PATH = BASE_PATH / '.env'
 

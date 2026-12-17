@@ -1,3 +1,4 @@
+import asyncio
 from typing import Any
 
 import httpx
@@ -34,9 +35,11 @@ class GitHubDataService:
         timeout = httpx.Timeout(timeout_seconds)
         try:
             async with httpx.AsyncClient(base_url=self.api_url, headers=headers, timeout=timeout) as client:
-                diff = await self._get_diff(client, repository, pull_request_number)
-                commit_message = await self._get_commit_message(client, repository, commit_sha)
-                ci_results = await self._get_check_runs(client, repository, commit_sha)
+                diff, commit_message, ci_results = await asyncio.gather(
+                    self._get_diff(client, repository, pull_request_number),
+                    self._get_commit_message(client, repository, commit_sha),
+                    self._get_check_runs(client, repository, commit_sha),
+                )
         except (httpx.HTTPError, KeyError, TypeError, ValueError) as exc:
             raise GitHubDataError(
                 f'GitHub data collection failed for {repository} PR #{pull_request_number} at {commit_sha}: {exc}',

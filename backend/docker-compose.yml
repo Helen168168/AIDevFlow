@@ -58,7 +58,7 @@ services:
   fba_postgres:
     image: postgres:16
     ports:
-      - "${DOCKER_MAP_POSTGRES_PORT:-5434}:5432"
+      - "${DATABASE_PORT:?Set DATABASE_PORT in backend/.env}:5432"
     container_name: fba_postgres
     restart: always
     environment:
