@@ -6,7 +6,7 @@ from typing import Any, Literal
 from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, PydanticBaseSettingsSource, SettingsConfigDict
 
-from backend.core.path_conf import ENV_EXAMPLE_FILE_PATH, ENV_FILE_PATH
+from backend.core.path_conf import ENV_EXAMPLE_FILE_PATH, ENV_FILE_PATH, SHARED_ENV_FILE_PATH
 from backend.plugin.settings_source import PluginSettingsSource
 
 
@@ -14,7 +14,7 @@ class Settings(BaseSettings):
     """全局配置"""
 
     model_config = SettingsConfigDict(
-        env_file=ENV_FILE_PATH,
+        env_file=(ENV_FILE_PATH, SHARED_ENV_FILE_PATH),
         env_file_encoding='utf-8',
         extra='allow',
         case_sensitive=True,
@@ -278,6 +278,22 @@ class Settings(BaseSettings):
     CELERY_RABBITMQ_VHOST: str = ''
     CELERY_REDIS_PREFIX: str = 'fba:celery'
     CELERY_TASK_MAX_RETRIES: int = 5
+
+    # 代码审查 Worker / Agent
+    CODE_REVIEW_MODEL: str = 'gpt-5-mini'
+    CODE_REVIEW_LOCAL_REPOSITORY_PATH: str = ''
+    CODE_REVIEW_INSTRUCTION_VERSION: str = 'v1'
+    CODE_REVIEW_MODEL_TIMEOUT_SECONDS: int = 300
+    CODE_REVIEW_DIFF_BATCH_MAX_TOKENS: int = 1000000
+    CODE_REVIEW_BATCH_REQUEST_OVERHEAD_TOKENS: int = 3000
+    CODE_REVIEW_OUTPUT_RESERVED_TOKENS: int = 8000
+    CODE_REVIEW_TOKEN_SAFETY_MARGIN: int = 2000
+    CODE_REVIEW_TASK_MAX_INPUT_TOKENS: int = 900000
+    CODE_REVIEW_TASK_TIMEOUT_SECONDS: int = 1800
+    CODE_REVIEW_RUNNING_STALE_SECONDS: int = 900
+    CODE_REVIEW_CI_TOKEN: str = ''
+    OPENAI_BASE_URL: str = 'https://api.openai.com/v1'
+    OPENAI_API_KEY: str = ''
 
     ##################################################
     # [ Plugin ] oauth2

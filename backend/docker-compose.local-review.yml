@@ -1,0 +1,9 @@
+services:
+  fba_server:
+    environment:
+      CODE_REVIEW_LOCAL_REPOSITORY_PATH: /local-review-workspace
+    volumes:
+      - type: bind
+        source: ../.git
+        target: /local-review-workspace/.git
+        read_only: true

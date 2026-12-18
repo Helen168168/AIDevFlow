@@ -1,0 +1,88 @@
+{
+  "version": "0.2.0",
+  "configurations": [
+    {
+      "name": "Code Review: Local Diff",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "backend.app.code_review.debug",
+      "args": [
+        "local",
+        "--base", "HEAD"
+      ],
+      "console": "integratedTerminal",
+      "cwd": "${workspaceFolder}/backend",
+      "envFile": "${workspaceFolder}/backend/backend/.env",
+      "justMyCode": true
+    },
+    {
+      "name": "Code Review: Historical PR",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "backend.app.code_review.debug",
+      "cwd": "${workspaceFolder}/backend",
+      "envFile": "${workspaceFolder}/backend/backend/.env",
+      "args": [
+        "pr",
+        "--repository",
+        "${input:codeReviewRepository}",
+        "--pull-request",
+        "${input:codeReviewPullRequest}"
+      ],
+      "justMyCode": true
+    },
+    {
+      "name": "Code Review: JSON Fixture",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "backend.app.code_review.debug",
+      "cwd": "${workspaceFolder}/backend",
+      "envFile": "${workspaceFolder}/backend/backend/.env",
+      "args": ["json", "--file", "${input:codeReviewFixture}"],
+      "justMyCode": true
+    },
+    {
+      "name": "Code Review: Prompt Only",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "backend.app.code_review.debug",
+      "cwd": "${workspaceFolder}/backend",
+      "envFile": "${workspaceFolder}/backend/backend/.env",
+      "args": ["json", "--file", "${input:codeReviewFixture}", "--stage", "prompt"],
+      "justMyCode": true
+    },
+    {
+      "name": "Code Review: Agent Tests",
+      "type": "debugpy",
+      "request": "launch",
+      "module": "pytest",
+      "cwd": "${workspaceFolder}/backend",
+      "envFile": "${workspaceFolder}/backend/backend/.env",
+      "args": [
+        "--confcutdir=backend/app/code_review/tests",
+        "backend/app/code_review/tests/test_agent_graph.py",
+        "backend/app/code_review/tests/test_agent_service.py",
+        "-s"
+      ],
+      "justMyCode": true
+    }
+  ],
+  "inputs": [
+    {
+      "id": "codeReviewRepository",
+      "type": "promptString",
+      "description": "GitHub repository (owner/name)"
+    },
+    {
+      "id": "codeReviewPullRequest",
+      "type": "promptString",
+      "description": "Pull request number"
+    },
+    {
+      "id": "codeReviewFixture",
+      "type": "promptString",
+      "description": "Fixture path relative to backend",
+      "default": "backend/app/code_review/tests/fixtures/failures/sanitized_model_failure.json"
+    }
+  ]
+}

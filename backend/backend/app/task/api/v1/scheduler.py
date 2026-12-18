@@ -46,7 +46,7 @@ async def get_task_scheduler_paginated(
     db: CurrentSession,
     query: Annotated[TaskSchedulerQueryParam, Query()],
 ) -> ResponseSchemaModel[PageData[GetTaskSchedulerDetail]]:
-    page_data = await task_scheduler_service.get_list(db=db, name=query.name, type=query.type)
+    page_data = await task_scheduler_service.get_list(db=db, name=query.name, scheduler_type=query.type)
     return response_base.success(data=page_data)
 
 

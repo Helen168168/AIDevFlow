@@ -43,7 +43,7 @@ async def get_all_configs(
     db: CurrentSession,
     query: Annotated[ConfigTypeQueryParam, Query()],
 ) -> ResponseSchemaModel[list[GetConfigDetail]]:
-    configs = await config_service.get_all(db=db, type=query.type)
+    configs = await config_service.get_all(db=db, config_type=query.type)
     return response_base.success(data=configs)
 
 
@@ -89,7 +89,7 @@ async def get_configs_paginated(
     db: CurrentSession,
     query: Annotated[ConfigQueryParam, Query()],
 ) -> ResponseSchemaModel[PageData[GetConfigDetail]]:
-    page_data = await config_service.get_list(db=db, name=query.name, type=query.type)
+    page_data = await config_service.get_list(db=db, name=query.name, config_type=query.type)
     return response_base.success(data=page_data)
 
 

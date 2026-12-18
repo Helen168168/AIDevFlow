@@ -48,18 +48,18 @@ class PluginService:
         return await redis_client.get(f'{settings.PLUGIN_REDIS_PREFIX}:changed')
 
     @staticmethod
-    async def install(*, type: PluginType, file: UploadFile | None = None, repo_url: str | None = None) -> str:
+    async def install(*, plugin_type: PluginType, file: UploadFile | None = None, repo_url: str | None = None) -> str:
         """
         安装插件
 
-        :param type: 插件类型
+        :param plugin_type: 插件类型
         :param file: 插件 zip 压缩包
         :param repo_url: git 仓库地址
         :return:
         """
         if settings.ENVIRONMENT != 'dev':
             raise errors.RequestError(msg=t('error.plugin.install_forbidden'))
-        if type == PluginType.zip:
+        if plugin_type == PluginType.zip:
             if not file:
                 raise errors.RequestError(msg=t('error.plugin.zip_required'))
             return await install_zip_plugin(file)

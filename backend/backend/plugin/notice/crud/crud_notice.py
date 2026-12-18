@@ -22,12 +22,12 @@ class CRUDNotice(CRUDPlus[Notice]):
         """
         return await self.select_model(db, pk, deleted=0)
 
-    async def get_select(self, title: str, type: int | None, status: int | None) -> Select:
+    async def get_select(self, title: str, notice_type: int | None, status: int | None) -> Select:
         """
         获取通知公告列表查询表达式
 
         :param title: 通知公告标题
-        :param type: 通知公告类型
+        :param notice_type: 通知公告类型
         :param status: 通知公告状态
         :return:
         """
@@ -35,8 +35,8 @@ class CRUDNotice(CRUDPlus[Notice]):
 
         if title is not None:
             filters['title__like'] = f'%{title}%'
-        if type is not None:
-            filters['type'] = type
+        if notice_type is not None:
+            filters['type'] = notice_type
         if status is not None:
             filters['status'] = status
 

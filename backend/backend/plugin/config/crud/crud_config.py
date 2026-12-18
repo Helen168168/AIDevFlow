@@ -22,18 +22,18 @@ class CRUDConfig(CRUDPlus[Config]):
         """
         return await self.select_model_by_column(db, id=pk, deleted=0)
 
-    async def get_all(self, db: AsyncSession, type: str | None) -> Sequence[Config | None]:
+    async def get_all(self, db: AsyncSession, config_type: str | None) -> Sequence[Config | None]:
         """
         通过键名获取参数配置
 
         :param db: 数据库会话
-        :param type: 参数配置类型
+        :param config_type: 参数配置类型
         :return:
         """
         filters = {'deleted': 0}
 
-        if type is not None:
-            filters['type'] = type
+        if config_type is not None:
+            filters['type'] = config_type
 
         return await self.select_models(db, **filters)
 
@@ -67,20 +67,20 @@ class CRUDConfig(CRUDPlus[Config]):
         """
         return await self.select_model_by_column(db, key=key, deleted=0)
 
-    async def get_select(self, name: str | None, type: str | None) -> Select:
+    async def get_select(self, name: str | None, config_type: str | None) -> Select:
         """
         获取参数配置列表查询表达式
 
         :param name: 参数配置名称
-        :param type: 参数配置类型
+        :param config_type: 参数配置类型
         :return:
         """
         filters = {'deleted': 0}
 
         if name is not None:
             filters['name__like'] = f'%{name}%'
-        if type is not None:
-            filters['type__like'] = f'%{type}%'
+        if config_type is not None:
+            filters['type__like'] = f'%{config_type}%'
 
         return await self.select_order('created_time', 'desc', **filters)
 

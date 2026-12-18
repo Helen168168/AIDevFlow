@@ -40,7 +40,9 @@ async def get_notices_paginated(
     db: CurrentSession,
     query: Annotated[NoticeQueryParam, Query()],
 ) -> ResponseSchemaModel[PageData[GetNoticeDetail]]:
-    page_data = await notice_service.get_list(db=db, title=query.title, type=query.type, status=query.status)
+    page_data = await notice_service.get_list(
+        db=db, title=query.title, notice_type=query.type, status=query.status
+    )
     return response_base.success(data=page_data)
 
 

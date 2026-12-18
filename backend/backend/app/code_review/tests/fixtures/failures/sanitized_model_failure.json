@@ -1,0 +1,8 @@
+{
+  "repository": "sample/repository",
+  "pull_request_number": 1,
+  "commit_sha": "0000000000000000000000000000000000000000",
+  "commit_message": "sanitized code review failure sample",
+  "diff": "diff --git a/backend/backend/app/sample.py b/backend/backend/app/sample.py\n--- a/backend/backend/app/sample.py\n+++ b/backend/backend/app/sample.py\n@@ -1,2 +1,2 @@\n-def value():\n-    return 1\n+def value():\n+    return 2\n",
+  "ci_results": []
+}

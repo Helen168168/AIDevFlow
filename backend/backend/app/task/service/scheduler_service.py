@@ -44,16 +44,16 @@ class TaskSchedulerService:
         return task_schedulers
 
     @staticmethod
-    async def get_list(*, db: AsyncSession, name: str | None, type: int | None) -> dict[str, Any]:
+    async def get_list(*, db: AsyncSession, name: str | None, scheduler_type: int | None) -> dict[str, Any]:
         """
         获取任务调度列表
 
         :param db: 数据库会话
         :param name: 任务调度名称
-        :param type: 任务调度类型
+        :param scheduler_type: 任务调度类型
         :return:
         """
-        task_scheduler_select = await task_scheduler_dao.get_select(name=name, type=type)
+        task_scheduler_select = await task_scheduler_dao.get_select(name=name, scheduler_type=scheduler_type)
         return await paging_data(db, task_scheduler_select)
 
     @staticmethod

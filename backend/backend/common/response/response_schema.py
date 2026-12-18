@@ -77,7 +77,7 @@ class ResponseBase:
     """统一返回方法"""
 
     @staticmethod
-    def __response(
+    def _response(
         *,
         res: CustomResponseCode | CustomResponse,
         data: Any | None,
@@ -122,7 +122,7 @@ class ResponseBase:
         :param data: 返回数据
         :return:
         """
-        return self.__response(res=res, data=data)
+        return self._response(res=res, data=data)
 
     @overload
     def fail(
@@ -153,7 +153,7 @@ class ResponseBase:
         :param data: 返回数据
         :return:
         """
-        return self.__response(res=res, data=data)
+        return self._response(res=res, data=data)
 
     @staticmethod
     def fast_success(

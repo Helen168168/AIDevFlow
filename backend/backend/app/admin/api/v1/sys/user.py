@@ -96,7 +96,7 @@ async def update_user_permission(
     pk: Annotated[int, Path(description='用户 ID')],
     query: Annotated[UpdateUserPermissionQueryParam, Query()],
 ) -> ResponseModel:
-    count = await user_service.update_permission(db=db, request=request, pk=pk, type=query.type)
+    count = await user_service.update_permission(db=db, request=request, pk=pk, permission_type=query.type)
     if count > 0:
         return response_base.success()
     return response_base.fail()

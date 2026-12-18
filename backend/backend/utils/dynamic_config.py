@@ -37,7 +37,7 @@ async def load_config(
         raise ImportError('参数配置插件用法导入失败，请联系系统管理员') from e
 
     config_type = getattr(ConfigType, config_type_attr)
-    dynamic_config = await config_service.get_all(db=db, type=config_type)
+    dynamic_config = await config_service.get_all(db=db, config_type=config_type)
     if not dynamic_config:
         return
 
