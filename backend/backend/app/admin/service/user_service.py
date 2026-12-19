@@ -175,7 +175,9 @@ class UserService:
         return count
 
     @staticmethod
-    async def update_permission(*, db: AsyncSession, request: Request, pk: int, permission_type: UserPermissionType) -> int:  # ruff:ignore[complex-structure]
+    async def update_permission(  # ruff: ignore[complex-structure]
+        *, db: AsyncSession, request: Request, pk: int, permission_type: UserPermissionType
+    ) -> int:
         """
         更新用户权限
 

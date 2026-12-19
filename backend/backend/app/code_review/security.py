@@ -1,4 +1,5 @@
 import secrets
+
 from typing import Annotated
 
 from fastapi import Depends, Security
@@ -11,7 +12,7 @@ CI_TOKEN_HEADER = 'X-Code-Review-Token'
 _ci_token_header = APIKeyHeader(name=CI_TOKEN_HEADER, auto_error=False)
 
 
-async def verify_code_review_ci_token(
+async def verify_code_review_ci_token(  # ruff: ignore[unused-async]
     token: Annotated[str | None, Security(_ci_token_header)],
 ) -> None:
     """Authenticate CI callers independently from the admin JWT session."""

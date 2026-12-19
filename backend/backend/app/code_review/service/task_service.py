@@ -120,4 +120,5 @@ class CodeReviewTaskService:
             report=report,
         )
 
+
 code_review_task_service: CodeReviewTaskService = CodeReviewTaskService()

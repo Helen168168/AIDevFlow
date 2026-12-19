@@ -1,10 +1,11 @@
 import asyncio
 
 from sqlalchemy import text
+
 from backend.database.db import async_engine, dispose_database
 
 
-async def main():
+async def main() -> None:
 
     try:
         print("Engine:", type(async_engine))

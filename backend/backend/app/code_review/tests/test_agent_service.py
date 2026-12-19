@@ -1,5 +1,6 @@
 import asyncio
 import json
+
 from unittest.mock import AsyncMock, patch
 
 from backend.app.code_review.agent import (
@@ -21,10 +22,7 @@ def build_model_task() -> CodeReviewInput:
         pull_request_number=12,
         commit_sha='a' * 40,
         commit_message='test worker',
-        diff=(
-            'diff --git a/backend/backend/app/demo.py b/backend/backend/app/demo.py\n'
-            '@@ -1 +1 @@\n-old\n+new\n'
-        ),
+        diff=('diff --git a/backend/backend/app/demo.py b/backend/backend/app/demo.py\n@@ -1 +1 @@\n-old\n+new\n'),
         ci_results=[],
     )
 
@@ -60,13 +58,13 @@ def test_agent_returns_report_for_original_commit() -> None:
 
 
 def test_diff_preparation_keeps_only_documented_frontend_and_backend_scope() -> None:
-    diff = ''.join([
-        'diff --git a/dist/app.js b/dist/app.js\n+generated bundle\n',
-        'diff --git a/assets/logo.png b/assets/logo.png\n+Binary files differ\n',
-        'diff --git a/frontend/src/app.ts b/frontend/src/app.ts\n@@ -1 +1 @@\n-old\n+new\n',
-        'diff --git a/backend/backend/app/demo.py b/backend/backend/app/demo.py\n@@ -1 +1 @@\n-old\n+new\n',
-        'diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml\n@@ -1 +1 @@\n-old\n+new\n',
-    ])
+    diff = (
+        'diff --git a/dist/app.js b/dist/app.js\n+generated bundle\n'
+        'diff --git a/assets/logo.png b/assets/logo.png\n+Binary files differ\n'
+        'diff --git a/frontend/src/app.ts b/frontend/src/app.ts\n@@ -1 +1 @@\n-old\n+new\n'
+        'diff --git a/backend/backend/app/demo.py b/backend/backend/app/demo.py\n@@ -1 +1 @@\n-old\n+new\n'
+        'diff --git a/.github/workflows/ci.yml b/.github/workflows/ci.yml\n@@ -1 +1 @@\n-old\n+new\n'
+    )
 
     prepared = diff_preparation_service.prepare(diff, max_tokens=1000, model='gpt-5-mini')
 
@@ -74,7 +72,9 @@ def test_diff_preparation_keeps_only_documented_frontend_and_backend_scope() -> 
     assert 'frontend/src/app.ts' in prepared.batches[0].content
     assert 'backend/backend/app/demo.py' in prepared.batches[0].content
     assert {item.path for item in prepared.skipped_files} == {
-        'dist/app.js', 'assets/logo.png', '.github/workflows/ci.yml'
+        'dist/app.js',
+        'assets/logo.png',
+        '.github/workflows/ci.yml',
     }
 
 
@@ -93,10 +93,10 @@ def test_diff_preparation_splits_batches_by_token_budget() -> None:
 
 
 def test_diff_preparation_keeps_complete_pr_when_it_fits() -> None:
-    diff = ''.join([
-        'diff --git a/backend/backend/app/a.py b/backend/backend/app/a.py\n@@ -1 +1 @@\n-a\n+b\n',
-        'diff --git a/frontend/src/a.ts b/frontend/src/a.ts\n@@ -1 +1 @@\n-a\n+b\n',
-    ])
+    diff = (
+        'diff --git a/backend/backend/app/a.py b/backend/backend/app/a.py\n@@ -1 +1 @@\n-a\n+b\n'
+        'diff --git a/frontend/src/a.ts b/frontend/src/a.ts\n@@ -1 +1 @@\n-a\n+b\n'
+    )
 
     prepared = diff_preparation_service.prepare(diff, max_tokens=1000, model='gpt-5-mini')
 
@@ -127,10 +127,7 @@ def test_large_hunk_is_split_with_reconstructed_line_ranges() -> None:
 
 def test_oversized_single_line_is_recorded_as_unreviewed_without_fragmenting_it() -> None:
     huge_line = '+' + ('x' * 1000) + '\n'
-    diff = (
-        'diff --git a/frontend/src/a.ts b/frontend/src/a.ts\n'
-        '@@ -1,1 +1,1 @@\n-old\n' + huge_line
-    )
+    diff = 'diff --git a/frontend/src/a.ts b/frontend/src/a.ts\n@@ -1,1 +1,1 @@\n-old\n' + huge_line
 
     prepared = diff_preparation_service.prepare(diff, max_tokens=150, model='gpt-5-mini')
 
@@ -140,8 +137,7 @@ def test_oversized_single_line_is_recorded_as_unreviewed_without_fragmenting_it(
 
 def test_binary_file_is_filtered_before_review_scope() -> None:
     diff = (
-        'diff --git a/backend/backend/app/payload.py b/backend/backend/app/payload.py\n'
-        'GIT binary patch\nliteral 1\nA\n'
+        'diff --git a/backend/backend/app/payload.py b/backend/backend/app/payload.py\nGIT binary patch\nliteral 1\nA\n'
     )
 
     prepared = diff_preparation_service.prepare(diff, max_tokens=1000, model='gpt-5-mini')
@@ -256,6 +252,8 @@ def test_report_validation_accepts_common_location_formats_and_renames() -> None
         'backend/backend/app/new_name.py (modified)',
         'backend/backend/app/new_name.py (新增文件)',
         'backend/backend/app/new_name.py [created by this change]',
+        'backend/backend/app/new_name.py, line 1 (import statement)',
+        'backend/backend/app/new_name.py (new route block, lines 1-1)',
         'backend/backend/app/old_name.py (renamed)',
         'backend/backend/app/old_name.py [renamed]; backend/backend/app/new_name.py:L1',
         'backend/backend/app/old_name.py (renamed) and backend/backend/app/new_name.py:1',
@@ -263,15 +261,17 @@ def test_report_validation_accepts_common_location_formats_and_renames() -> None
         result = AgentResult(
             report=CodeReviewReport(
                 commit_sha=task.commit_sha,
-                suggestions=[CodeReviewSuggestion(
-                    rule='renames must preserve behavior',
-                    problem_and_impact='the renamed module changes behavior',
-                    code_location=code_location,
-                    evidence='the supplied diff changes the implementation',
-                    recommendation='keep the behavior stable',
-                    handling_level='blocking',
-                    conclusion='supported',
-                )],
+                suggestions=[
+                    CodeReviewSuggestion(
+                        rule='renames must preserve behavior',
+                        problem_and_impact='the renamed module changes behavior',
+                        code_location=code_location,
+                        evidence='the supplied diff changes the implementation',
+                        recommendation='keep the behavior stable',
+                        handling_level='blocking',
+                        conclusion='supported',
+                    )
+                ],
             ),
         )
 
@@ -283,15 +283,17 @@ def test_report_validation_rejects_one_outside_location_among_valid_locations() 
     result = AgentResult(
         report=CodeReviewReport(
             commit_sha=task.commit_sha,
-            suggestions=[CodeReviewSuggestion(
-                rule='all locations must be changed',
-                problem_and_impact='one cited file is outside the diff',
-                code_location='backend/backend/app/demo.py:1, backend/backend/app/other.py:2',
-                evidence='the finding cites two files',
-                recommendation='cite only changed files',
-                handling_level='blocking',
-                conclusion='supported',
-            )],
+            suggestions=[
+                CodeReviewSuggestion(
+                    rule='all locations must be changed',
+                    problem_and_impact='one cited file is outside the diff',
+                    code_location='backend/backend/app/demo.py:1, backend/backend/app/other.py:2',
+                    evidence='the finding cites two files',
+                    recommendation='cite only changed files',
+                    handling_level='blocking',
+                    conclusion='supported',
+                )
+            ],
         ),
     )
 
@@ -308,15 +310,17 @@ def test_report_validation_parses_rule_paths_next_to_chinese_punctuation() -> No
     result = AgentResult(
         report=CodeReviewReport(
             commit_sha=task.commit_sha,
-            suggestions=[CodeReviewSuggestion(
-                rule='architecture layering',
-                problem_and_impact='business logic is in the API layer',
-                code_location='backend/backend/app/demo.py:1',
-                evidence=f'违反 {ARCHITECTURE_RULE_PATH}，应移动到 Service。',
-                recommendation='move the logic to a service',
-                handling_level='blocking',
-                conclusion='supported',
-            )],
+            suggestions=[
+                CodeReviewSuggestion(
+                    rule='architecture layering',
+                    problem_and_impact='business logic is in the API layer',
+                    code_location='backend/backend/app/demo.py:1',
+                    evidence=f'违反 {ARCHITECTURE_RULE_PATH}，应移动到 Service。',
+                    recommendation='move the logic to a service',
+                    handling_level='blocking',
+                    conclusion='supported',
+                )
+            ],
         ),
     )
 
@@ -353,14 +357,11 @@ def test_agent_records_planned_and_completed_batches() -> None:
         commit_sha=task.commit_sha,
         commit_message=task.commit_message,
         ci_results=task.ci_results,
-        diff=(
-            'diff --git a/frontend/src/app.ts b/frontend/src/app.ts\n'
-            '@@ -1 +1 @@\n-old\n+new\n'
-        ),
+        diff=('diff --git a/frontend/src/app.ts b/frontend/src/app.ts\n@@ -1 +1 @@\n-old\n+new\n'),
     )
     snapshots: list[list[dict[str, object]]] = []
 
-    async def record(batch_executions: list[dict[str, object]]) -> None:
+    async def record(batch_executions: list[dict[str, object]]) -> None:  # ruff: ignore[unused-async]
         snapshots.append([dict(item) for item in batch_executions])
 
     batch_result = AgentResult(
@@ -374,9 +375,7 @@ def test_agent_records_planned_and_completed_batches() -> None:
     assert snapshots[-1][0]['status'] == 'completed'
     assert snapshots[-1][0]['side'] == 'frontend'
     assert snapshots[-1][0]['estimated_input_tokens']
-    assert snapshots[-1][0]['files'] == [
-        {'path': 'frontend/src/app.ts', 'old_lines': '1', 'new_lines': '1'}
-    ]
+    assert snapshots[-1][0]['files'] == [{'path': 'frontend/src/app.ts', 'old_lines': '1', 'new_lines': '1'}]
 
 
 def test_review_context_is_loaded_once_and_reused_for_all_batches() -> None:
@@ -412,15 +411,17 @@ def test_report_validation_rejects_line_outside_changed_range() -> None:
     result = AgentResult(
         report=CodeReviewReport(
             commit_sha=task.commit_sha,
-            suggestions=[CodeReviewSuggestion(
-                rule='architecture layering',
-                problem_and_impact='location is not changed',
-                code_location='backend/backend/app/demo.py:2',
-                evidence=ARCHITECTURE_RULE_PATH,
-                recommendation='cite the changed line',
-                handling_level='blocking',
-                conclusion='supported',
-            )],
+            suggestions=[
+                CodeReviewSuggestion(
+                    rule='architecture layering',
+                    problem_and_impact='location is not changed',
+                    code_location='backend/backend/app/demo.py:2',
+                    evidence=ARCHITECTURE_RULE_PATH,
+                    recommendation='cite the changed line',
+                    handling_level='blocking',
+                    conclusion='supported',
+                )
+            ],
         ),
     )
 
@@ -437,15 +438,17 @@ def test_report_validation_rejects_rule_that_was_not_loaded() -> None:
     result = AgentResult(
         report=CodeReviewReport(
             commit_sha=task.commit_sha,
-            suggestions=[CodeReviewSuggestion(
-                rule='architecture layering',
-                problem_and_impact='an unspecified rule was cited',
-                code_location='backend/backend/app/demo.py:1',
-                evidence='docs/standards/naming.md',
-                recommendation='cite only the loaded architecture rule',
-                handling_level='advisory',
-                conclusion='needs_human_verification',
-            )],
+            suggestions=[
+                CodeReviewSuggestion(
+                    rule='architecture layering',
+                    problem_and_impact='an unspecified rule was cited',
+                    code_location='backend/backend/app/demo.py:1',
+                    evidence='docs/standards/naming.md',
+                    recommendation='cite only the loaded architecture rule',
+                    handling_level='advisory',
+                    conclusion='needs_human_verification',
+                )
+            ],
         ),
     )
 

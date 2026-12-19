@@ -67,7 +67,7 @@ class TokenUsageService:
                     call_id = payload.get('response_id')
                     if not call_id or not isinstance(usage, dict):
                         continue
-                    occurred_at = datetime.fromisoformat(record['timestamp'].replace('Z', '+00:00'))
+                    occurred_at = datetime.fromisoformat(record['timestamp'])
                     collected.append({
                         'provider_call_id': call_id,
                         'project_id': workspace.name,

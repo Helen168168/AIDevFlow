@@ -1,5 +1,5 @@
-from fastapi import APIRouter
 from backend.app.admin.api.user import router as user_router
+from fastapi import APIRouter
 
 # 创建 v1 版本的路由
 v1_router = APIRouter()

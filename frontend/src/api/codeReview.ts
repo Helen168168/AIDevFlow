@@ -120,8 +120,8 @@ export function getLocalStagedReview(): Promise<LocalStagedReviewPreview> {
   return request({ url: 'code-review/tasks/local/staged', method: 'get' })
 }
 
-export function createLocalStagedReview(snapshot: string): Promise<{ task_id: string }> {
-  return request({ url: 'code-review/tasks/local/staged', method: 'post', data: { snapshot } })
+export function createLocalStagedReview(): Promise<{ task_id: string }> {
+  return request({ url: 'code-review/tasks/local/staged', method: 'post', timeout: 60_000 })
 }
 
 export function getCodeReviewTasks(page: number, size: number): Promise<CodeReviewTaskPage> {

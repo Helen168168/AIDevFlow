@@ -37,6 +37,7 @@ services:
     restart: always
     environment:
       - TZ=Asia/Shanghai
+      - DATABASE_PORT=5432
     depends_on:
       - fba_postgres
       - fba_redis
@@ -163,6 +164,7 @@ services:
     restart: always
     environment:
       - TZ=Asia/Shanghai
+      - DATABASE_PORT=5432
     depends_on:
       - fba_rabbitmq
     volumes:
@@ -189,6 +191,7 @@ services:
     restart: always
     environment:
       - TZ=Asia/Shanghai
+      - DATABASE_PORT=5432
     depends_on:
       - fba_rabbitmq
       - fba_celery_worker
@@ -218,6 +221,7 @@ services:
     restart: always
     environment:
       - TZ=Asia/Shanghai
+      - DATABASE_PORT=5432
     depends_on:
       - fba_rabbitmq
       - fba_celery_worker
@@ -345,8 +349,8 @@ services:
     restart: always
     ports:
       - "16686:16686"   # Jaeger Web UI 界面端口
-      - "4317:4317"     # OTLP gRPC 端口 (FastAPI 发送数据用这个)
-      - "4318:4318"     # OTLP HTTP 端口 (备用)
+      - "14317:4317"     # OTLP gRPC 端口 (FastAPI 发送数据用这个)
+      - "14318:4318"     # OTLP HTTP 端口 (备用)
     environment:
       # 关键配置：显式开启 OTLP 接收功能，否则可能收不到数据
       - COLLECTOR_OTLP_ENABLED=true

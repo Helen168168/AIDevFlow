@@ -7,7 +7,7 @@ import pytest
 from pydantic import ValidationError
 from starlette.background import BackgroundTasks
 
-from backend.app.code_review.api.v1.task import create_code_review_task, router
+from backend.app.code_review.api.v1.task import create_code_review_task, create_local_staged_review, router
 from backend.app.code_review.crud.crud_task import code_review_task_dao
 from backend.app.code_review.model import CodeReviewTask
 from backend.app.code_review.schema.task import (
@@ -15,6 +15,7 @@ from backend.app.code_review.schema.task import (
     CreateCodeReviewTaskParam,
 )
 from backend.app.code_review.security import verify_code_review_ci_token
+from backend.app.code_review.service.review_service import code_review_service
 from backend.app.code_review.service.task_service import code_review_task_service
 from backend.common.exception import errors
 from backend.core.conf import settings
@@ -124,6 +125,38 @@ def test_create_schedules_dispatch_after_response() -> None:
     db.commit.assert_awaited_once()
     assert len(background_tasks.tasks) == 1
     assert background_tasks.tasks[0].args == ('new-task-id',)
+
+
+def test_create_local_staged_review_persists_pending_without_dispatch() -> None:
+    db = AsyncMock()
+    local_task = CreateCodeReviewTaskParam(
+        repository='local/staged',
+        pull_request_number=1,
+        commit_sha='b' * 40,
+        commit_message='本地暂存区快照',
+        diff='diff --git a/backend/app.py b/backend/app.py',
+    )
+
+    with (
+        patch(
+            'backend.app.code_review.api.v1.task.read_staged_review',
+            AsyncMock(return_value=(['backend/app.py'], 'b' * 40, local_task)),
+        ),
+        patch.object(
+            code_review_service,
+            'create',
+            AsyncMock(return_value=type('Result', (), {'task_id': 'local-task-id'})()),
+        ) as create_mock,
+        patch(
+            'backend.app.task.tasks.code_review.tasks.dispatch_code_review',
+        ) as dispatch_mock,
+    ):
+        response = asyncio.run(create_local_staged_review(db))
+
+    assert response.data.task_id == 'local-task-id'
+    create_mock.assert_awaited_once_with(db=db, obj=local_task)
+    db.commit.assert_awaited_once()
+    dispatch_mock.assert_not_called()
 
 
 def test_task_list_orders_latest_first() -> None:

@@ -1,12 +1,16 @@
 import re
+
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from functools import lru_cache
 from pathlib import PurePosixPath
-from typing import Callable, Literal
+from typing import Literal
 
 import tiktoken
 
 ReviewSide = Literal['frontend', 'backend', 'mixed']
+DiffFile = tuple[str, str, ReviewSide]
+TokenCounter = Callable[[str], int]
 
 
 @dataclass(frozen=True)
@@ -44,12 +48,12 @@ class DiffPreparationService:
         return cls._token_counter(model)(value)
 
     @classmethod
-    def prepare(cls, diff: str, *, max_tokens: int, model: str) -> PreparedDiff:
+    def prepare(cls, diff: str, *, max_tokens: int, model: str) -> PreparedDiff:  # ruff: ignore[complex-structure]
         if max_tokens <= 0:
             raise ValueError('max_tokens must be positive')
         count_tokens = cls._token_counter(model)
         prepared = PreparedDiff()
-        files: list[tuple[str, str, ReviewSide]] = []
+        files: list[DiffFile] = []
         for path, section in cls._split_files(diff):
             if cls._is_binary(section):
                 prepared.skipped_files.append(DiffCoverageFile(path, '二进制文件不进入审查批次'))
@@ -84,16 +88,21 @@ class DiffPreparationService:
         return prepared
 
     @classmethod
-    def _make_batch(cls, files, count_tokens: Callable[[str], int]) -> DiffBatch:
+    def _make_batch(cls, files: list[DiffFile], count_tokens: TokenCounter) -> DiffBatch:
         content = ''.join(item[1] for item in files)
         sides = {item[2] for item in files}
         side: ReviewSide = next(iter(sides)) if len(sides) == 1 else 'mixed'
-        return DiffBatch(side, content, tuple(dict.fromkeys(item[0] for item in files)),
-                         cls._line_ranges(content), count_tokens(content))
+        return DiffBatch(
+            side,
+            content,
+            tuple(dict.fromkeys(item[0] for item in files)),
+            cls._line_ranges(content),
+            count_tokens(content),
+        )
 
     @classmethod
-    def _group_by_module(cls, files):
-        groups: dict[str, list] = {}
+    def _group_by_module(cls, files: list[DiffFile]) -> list[list[DiffFile]]:
+        groups: dict[str, list[DiffFile]] = {}
         for path, section, side in files:
             parts = PurePosixPath(path).parts
             if side == 'backend' and len(parts) > 3:
@@ -110,8 +119,10 @@ class DiffPreparationService:
         matches = list(cls._DIFF_HEADER.finditer(diff))
         if not matches:
             return [('unknown', diff)]
-        return [(m.group(2), diff[m.start(): matches[i + 1].start() if i + 1 < len(matches) else len(diff)])
-                for i, m in enumerate(matches)]
+        return [
+            (m.group(2), diff[m.start() : matches[i + 1].start() if i + 1 < len(matches) else len(diff)])
+            for i, m in enumerate(matches)
+        ]
 
     @staticmethod
     def _is_binary(section: str) -> bool:
@@ -139,12 +150,14 @@ class DiffPreparationService:
         return '文件不在首版审查范围'
 
     @classmethod
-    def _split_large_file(cls, path, section, *, max_tokens, count_tokens):
+    def _split_large_file(
+        cls, path: str, section: str, *, max_tokens: int, count_tokens: TokenCounter
+    ) -> tuple[list[str], list[DiffCoverageFile]]:
         lines = section.splitlines(keepends=True)
         starts = [i for i, line in enumerate(lines) if line.startswith('@@ ')]
         if not starts:
             return [], [DiffCoverageFile(path, '文件差异超过单批预算且没有可拆分的改动块')]
-        header = ''.join(lines[:starts[0]])
+        header = ''.join(lines[: starts[0]])
         if count_tokens(header) >= max_tokens:
             return [], [DiffCoverageFile(path, '文件元信息超过单批输入预算')]
         units, unreviewed = [], []
@@ -154,14 +167,23 @@ class DiffPreparationService:
             if count_tokens(header + ''.join(hunk_lines)) <= max_tokens:
                 units.append(header + ''.join(hunk_lines))
             else:
-                chunks, reasons = cls._split_hunk(path, hunk_lines, file_header=header,
-                                                   max_tokens=max_tokens, count_tokens=count_tokens)
+                chunks, reasons = cls._split_hunk(
+                    path, hunk_lines, file_header=header, max_tokens=max_tokens, count_tokens=count_tokens
+                )
                 units.extend(chunks)
                 unreviewed.extend(reasons)
         return units, unreviewed
 
     @classmethod
-    def _split_hunk(cls, path, lines, *, file_header, max_tokens, count_tokens):
+    def _split_hunk(
+        cls,
+        path: str,
+        lines: list[str],
+        *,
+        file_header: str,
+        max_tokens: int,
+        count_tokens: TokenCounter,
+    ) -> tuple[list[str], list[DiffCoverageFile]]:
         match = cls._HUNK_HEADER.match(lines[0].rstrip('\r\n'))
         if match is None:
             return [], [DiffCoverageFile(path, '无法解析超限改动块的 unified diff 行号')]
@@ -169,7 +191,7 @@ class DiffPreparationService:
         chunks, unreviewed, current = [], [], []
         old_start, new_start = old_line, new_line
 
-        def render(body, old, new):
+        def render(body: list[str], old: int, new: int) -> str:
             old_count = sum(1 for line in body if not line.startswith(('+', '\\')))
             new_count = sum(1 for line in body if not line.startswith(('-', '\\')))
             return f'{file_header}@@ -{old},{old_count} +{new},{new_count} @@{suffix}\n{"".join(body)}'
@@ -203,7 +225,7 @@ class DiffPreparationService:
         return chunks, unreviewed
 
     @staticmethod
-    def _advance_line_numbers(line, old_line, new_line):
+    def _advance_line_numbers(line: str, old_line: int, new_line: int) -> tuple[int, int]:
         if line.startswith('+'):
             return old_line, new_line + 1
         if line.startswith('-'):
@@ -213,7 +235,7 @@ class DiffPreparationService:
         return old_line + 1, new_line + 1
 
     @classmethod
-    def _pack_units(cls, units, *, max_tokens, count_tokens):
+    def _pack_units(cls, units: list[DiffFile], *, max_tokens: int, count_tokens: TokenCounter) -> list[DiffBatch]:
         batches, current, tokens = [], [], 0
         for unit in units:
             unit_tokens = count_tokens(unit[1])
@@ -235,16 +257,24 @@ class DiffPreparationService:
                 if match:
                     old_start, old_count = int(match.group(1)), int(match.group(2) or 1)
                     new_start, new_count = int(match.group(3)), int(match.group(4) or 1)
-                    ranges.append({'path': path, 'old_lines': cls._format_range(old_start, old_count),
-                                   'new_lines': cls._format_range(new_start, new_count)})
+                    ranges.append({
+                        'path': path,
+                        'old_lines': cls._format_range(old_start, old_count),
+                        'new_lines': cls._format_range(new_start, new_count),
+                    })
         return tuple(ranges)
 
     @classmethod
-    def _range_for_body(cls, path, old_start, new_start, body):
+    def _range_for_body(cls, path: str, old_start: int, new_start: int, body: list[str]) -> tuple[dict[str, str], ...]:
         old_count = sum(1 for line in body if not line.startswith(('+', '\\')))
         new_count = sum(1 for line in body if not line.startswith(('-', '\\')))
-        return ({'path': path, 'old_lines': cls._format_range(old_start, old_count),
-                 'new_lines': cls._format_range(new_start, new_count)},)
+        return (
+            {
+                'path': path,
+                'old_lines': cls._format_range(old_start, old_count),
+                'new_lines': cls._format_range(new_start, new_count),
+            },
+        )
 
     @staticmethod
     def _format_range(start: int, count: int) -> str:

@@ -1,4 +1,5 @@
 from fastapi import APIRouter
+
 from backend.app.admin.api.v1 import v1_router
 
 # 创建 admin 模块的路由

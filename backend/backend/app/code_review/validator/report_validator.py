@@ -6,9 +6,13 @@ from backend.app.code_review.schema.execution import AgentResult, CodeReviewInpu
 
 _DIFF_PATH = re.compile(r'(?m)^diff --git a/(.+?) b/(.+?)$')
 _HUNK_HEADER = re.compile(r'^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@')
-_LOCATION_SEPARATOR = re.compile(r'\s*(?:,|;|，|；|\n|\band\b)\s*', re.IGNORECASE)
+_LOCATION_SEPARATOR = re.compile(
+    r'\s*(?:;|，|；|\n|\band\b|,(?=\s*`?(?:[ab]/)?[^\s,;()]+\.[A-Za-z0-9]+))\s*',
+    re.IGNORECASE,
+)
 _LOCATION_ANNOTATION = re.compile(r'\s+(?:\([^\r\n()]{1,80}\)|\[[^\r\n\[\]]{1,80}\])\s*$')
 _LOCATION_LINE = re.compile(r'(?::L?(\d+)(?:-L?(\d+))?|#L(\d+)(?:-L?(\d+))?)$')
+_LOCATION_NAMED_LINE = re.compile(r'\blines?\s+(\d+)(?:\s*[-\u2013\u2014]\s*(\d+))?', re.IGNORECASE)
 _RULE_PATH = re.compile(r'docs/[^\s,;，；)\]}><"\']+?\.md')
 
 
@@ -42,9 +46,17 @@ def _changed_line_ranges(diff: str) -> dict[str, list[tuple[int, int]]]:
 def _parse_locations(code_location: str) -> list[ParsedLocation]:
     locations: list[ParsedLocation] = []
     for value in _LOCATION_SEPARATOR.split(code_location):
-        normalized = _LOCATION_ANNOTATION.sub('', value.strip().strip('`')).strip()
+        normalized = value.strip().strip('`')
+        named_line_match = _LOCATION_NAMED_LINE.search(normalized)
+        named_start = named_end = None
+        if named_line_match:
+            named_start = int(named_line_match.group(1))
+            named_end = int(named_line_match.group(2) or named_start)
+        normalized = _LOCATION_ANNOTATION.sub('', normalized).strip()
+        if named_line_match and ', line' in normalized.lower():
+            normalized = normalized[: normalized.lower().rfind(', line')].strip()
         line_match = _LOCATION_LINE.search(normalized)
-        start_line = end_line = None
+        start_line, end_line = named_start, named_end
         if line_match:
             start_line = int(line_match.group(1) or line_match.group(3))
             end_line = int(line_match.group(2) or line_match.group(4) or start_line)
@@ -56,7 +68,7 @@ def _parse_locations(code_location: str) -> list[ParsedLocation]:
     return locations
 
 
-def validate_report(
+def validate_report(  # ruff: ignore[complex-structure]
     task: CodeReviewInput,
     result: AgentResult,
     *,

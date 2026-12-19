@@ -5,7 +5,6 @@ import { useRouter } from 'vue-router'
 import {
   createLocalStagedReview,
   dispatchCodeReviewTask,
-  getLocalStagedReview,
   getCodeReviewTasks,
   retryCodeReviewTask,
   type CodeReviewTask,
@@ -21,7 +20,6 @@ const dispatchingTaskId = ref<string | null>(null)
 const dispatchedTaskIds = ref<Set<string>>(new Set())
 const tasks = ref<CodeReviewTask[]>([])
 const localReviewBusy = ref(false)
-const showLocalReview = import.meta.env.DEV
 const pagination = reactive({ currentPage: 1, pageSize: 20, total: 0 })
 let pollingTimer: ReturnType<typeof globalThis.setTimeout> | null = null
 const columns: CommonTableColumn<CodeReviewTask>[] = [
@@ -114,12 +112,7 @@ async function loadLocalStaged(): Promise<void> {
   }
   localReviewBusy.value = true
   try {
-    const { snapshot } = await getLocalStagedReview()
-    if (!snapshot) {
-      ElMessage.info('暂存区没有可审核的源码变更')
-      return
-    }
-    await createLocalStagedReview(snapshot)
+    await createLocalStagedReview()
     pagination.currentPage = 1
     await loadTasks()
     ElMessage.success('暂存区已加入审查列表')
@@ -170,9 +163,7 @@ onBeforeUnmount(() => {
         <span>查看 PR 和本地暂存区的代码审查任务。</span>
       </div>
       <div>
-        <ElButton v-if="showLocalReview" :loading="localReviewBusy" @click="loadLocalStaged">
-          读取暂存区
-        </ElButton>
+        <ElButton :loading="localReviewBusy" @click="loadLocalStaged"> 读取暂存区 </ElButton>
         <ElButton :loading="loading" @click="loadTasks">刷新</ElButton>
       </div>
     </section>

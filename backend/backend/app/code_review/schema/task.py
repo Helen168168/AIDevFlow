@@ -66,10 +66,6 @@ class LocalStagedReviewPreview(SchemaBase):
     snapshot: str | None
 
 
-class LocalStagedReviewRequest(SchemaBase):
-    snapshot: str = Field(pattern=r'^[0-9a-f]{40}$')
-
-
 class CreateCodeReviewTaskResult(SchemaBase):
     """创建代码审查任务结果。"""
 

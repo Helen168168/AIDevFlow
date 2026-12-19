@@ -17,3 +17,10 @@ superpowers/
 .pi/
 .env.server
 .env
+# 环境变量及敏感配置
+.env
+.env.*
+
+# 保留环境变量模板
+!.env.example
+!.env.*.example

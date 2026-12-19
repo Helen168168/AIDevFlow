@@ -1,5 +1,6 @@
 import asyncio
 import hashlib
+
 from pathlib import Path
 
 from backend.app.code_review.schema.task import CreateCodeReviewTaskParam
@@ -9,18 +10,29 @@ from backend.core.conf import settings
 LOCAL_REPOSITORY = 'local/staged'
 
 
+def _repository_root(configured_path: str) -> Path:
+    return Path(configured_path).resolve()
+
+
 async def read_staged_review() -> tuple[list[str], str | None, CreateCodeReviewTaskParam | None]:
     configured_path = settings.CODE_REVIEW_LOCAL_REPOSITORY_PATH
     if not configured_path:
         raise errors.ForbiddenError(msg='本地暂存区审查未启用')
-    root = Path(configured_path).resolve()
-    if not root.is_dir() or not (root / '.git').exists():
+    root = await asyncio.to_thread(_repository_root, configured_path)
+    is_git_worktree = await asyncio.to_thread(lambda: root.is_dir() and (root / '.git').exists())
+    if not is_git_worktree:
         raise errors.RequestError(msg='配置的本地路径不是 Git 工作区根目录')
 
     async def git(*args: str) -> str:
         try:
             process = await asyncio.create_subprocess_exec(
-                'git', '--no-optional-locks', '-c', f'safe.directory={root}', '-C', str(root), *args,
+                'git',
+                '--no-optional-locks',
+                '-c',
+                f'safe.directory={root}',
+                '-C',
+                str(root),
+                *args,
                 stdout=asyncio.subprocess.PIPE,
                 stderr=asyncio.subprocess.PIPE,
             )
@@ -38,9 +50,15 @@ async def read_staged_review() -> tuple[list[str], str | None, CreateCodeReviewT
 
     paths = await git('diff', '--cached', '--name-only', '-z', '--')
     diff = await git(
-        'diff', '--cached', '--no-ext-diff', '--no-textconv', '--',
-        ':(glob)frontend/src/**/*.vue', ':(glob)frontend/src/**/*.ts',
-        ':(glob)frontend/src/**/*.js', ':(glob)backend/backend/app/**/*.py',
+        'diff',
+        '--cached',
+        '--no-ext-diff',
+        '--no-textconv',
+        '--',
+        ':(glob)frontend/src/**/*.vue',
+        ':(glob)frontend/src/**/*.ts',
+        ':(glob)frontend/src/**/*.js',
+        ':(glob)backend/backend/app/**/*.py',
     )
     files = [path for path in paths.split('\0') if path]
     if not diff.strip():

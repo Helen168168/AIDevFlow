@@ -8,7 +8,6 @@ from backend.app.code_review.schema.task import (
     DispatchCodeReviewTaskResult,
     GetCodeReviewTaskDetail,
     LocalStagedReviewPreview,
-    LocalStagedReviewRequest,
 )
 from backend.app.code_review.security import DependsCodeReviewCiAuth
 from backend.app.code_review.service.execution_service import code_review_execution_service
@@ -98,11 +97,12 @@ async def preview_local_staged_review() -> ResponseSchemaModel[LocalStagedReview
 )
 async def create_local_staged_review(
     db: CurrentSession,
-    obj: LocalStagedReviewRequest,
 ) -> ResponseSchemaModel[CreateCodeReviewTaskResult]:
-    _, snapshot, task = await read_staged_review()
-    if task is None or snapshot != obj.snapshot:
-        raise errors.ConflictError(msg='可审核的暂存内容已变化，请重新读取暂存区')
+    # 在服务端读取并固化当前暂存快照，客户端不上传源码或快照标识。
+    # 此步骤只创建 pending 任务；模型调用只能由显式 dispatch 接口触发。
+    _, _, task = await read_staged_review()
+    if task is None:
+        raise errors.RequestError(msg='暂存区没有可审核的源码变更')
     result = await code_review_service.create(db=db, obj=task)
     await db.commit()
     return response_base.success(data=result)
