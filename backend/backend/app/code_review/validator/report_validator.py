@@ -23,6 +23,11 @@ class ParsedLocation:
     end_line: int | None
 
 
+def _overlaps_any(start: int, end: int, ranges: list[tuple[int, int]]) -> bool:
+    """Return whether a reported location contains at least one supplied line."""
+    return any(start <= range_end and range_start <= end for range_start, range_end in ranges)
+
+
 def _changed_line_ranges(diff: str) -> dict[str, list[tuple[int, int]]]:
     matches = list(_DIFF_PATH.finditer(diff))
     ranges: dict[str, list[tuple[int, int]]] = {}
@@ -96,14 +101,10 @@ def validate_report(  # ruff: ignore[complex-structure]
         for location in locations:
             if location.start_line is None:
                 continue
-            if not any(
-                changed_start <= location.start_line <= location.end_line <= changed_end
-                for changed_start, changed_end in changed_ranges[location.path]
-            ):
+            if not _overlaps_any(location.start_line, location.end_line, changed_ranges[location.path]):
                 raise ValueError(f'Review line is outside the supplied diff: {suggestion.code_location}')
-            if reviewed_ranges.get(location.path) and not any(
-                reviewed_start <= location.start_line <= location.end_line <= reviewed_end
-                for reviewed_start, reviewed_end in reviewed_ranges[location.path]
+            if reviewed_ranges.get(location.path) and not _overlaps_any(
+                location.start_line, location.end_line, reviewed_ranges[location.path]
             ):
                 raise ValueError(f'Review line is outside the reviewed scope: {suggestion.code_location}')
 

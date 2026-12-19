@@ -433,6 +433,49 @@ def test_report_validation_rejects_line_outside_changed_range() -> None:
         raise AssertionError('a finding line must belong to the supplied diff')
 
 
+def test_report_validation_accepts_location_range_containing_changed_lines() -> None:
+    task = CodeReviewInput(
+        repository='openai/aidevflow',
+        pull_request_number=12,
+        commit_sha='a' * 40,
+        commit_message='change usage service',
+        ci_results=[],
+        diff=(
+            'diff --git a/backend/backend/app/token_analysis/service/usage_service.py '
+            'b/backend/backend/app/token_analysis/service/usage_service.py\n'
+            '@@ -29,2 +29,2 @@\n-old\n+new\n context\n'
+            '@@ -59,2 +59,2 @@\n-old\n+new\n context\n'
+        ),
+    )
+    result = AgentResult(
+        report=CodeReviewReport(
+            commit_sha=task.commit_sha,
+            suggestions=[
+                CodeReviewSuggestion(
+                    rule='architecture layering',
+                    problem_and_impact='the changed method crosses layer boundaries',
+                    code_location='backend/backend/app/token_analysis/service/usage_service.py (lines 19-78)',
+                    evidence=ARCHITECTURE_RULE_PATH,
+                    recommendation='keep persistence behind the CRUD layer',
+                    handling_level='blocking',
+                    conclusion='supported',
+                )
+            ],
+            reviewed_files=[
+                {
+                    'path': 'backend/backend/app/token_analysis/service/usage_service.py',
+                    'line_ranges': [
+                        {'old_lines': '29-30', 'new_lines': '29-30'},
+                        {'old_lines': '59-60', 'new_lines': '59-60'},
+                    ],
+                }
+            ],
+        )
+    )
+
+    code_review_agent.validate(task, result)
+
+
 def test_report_validation_rejects_rule_that_was_not_loaded() -> None:
     task = build_model_task()
     result = AgentResult(
