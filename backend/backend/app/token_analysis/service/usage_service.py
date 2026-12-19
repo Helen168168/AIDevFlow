@@ -19,11 +19,18 @@ class TokenUsageService:
     @staticmethod
     def _workspace_root() -> Path:
         configured = os.getenv('TOKEN_ANALYTICS_WORKSPACE_ROOT')
-        return Path(configured).resolve() if configured else Path(__file__).resolve().parents[5]
+        # A configured path describes the host workspace recorded in Codex logs.
+        # Resolving a Windows host path inside a Linux container corrupts it.
+        return Path(configured) if configured else Path(__file__).resolve().parents[5]
 
     @staticmethod
     def _codex_home() -> Path:
         return Path(os.getenv('CODEX_HOME', Path.home() / '.codex'))
+
+    @staticmethod
+    def _path_key(value: str | Path) -> str:
+        """Compare host paths consistently when the API runs in a Linux container."""
+        return str(value).replace('\\', '/').rstrip('/').casefold()
 
     @staticmethod
     def _thread_names(codex_home: Path) -> dict[str, str]:
@@ -42,6 +49,7 @@ class TokenUsageService:
 
     def _collect(self) -> list[dict[str, object]]:
         workspace = self._workspace_root()
+        workspace_name = self._path_key(workspace).rsplit('/', 1)[-1]
         codex_home = self._codex_home()
         names = self._thread_names(codex_home)
         collected: list[dict[str, object]] = []
@@ -57,7 +65,7 @@ class TokenUsageService:
                     records.append(record)
                     if record.get('type') == 'session_meta':
                         cwd = str(record.get('payload', {}).get('cwd', ''))
-                if not cwd or Path(cwd).resolve() != workspace:
+                if not cwd or self._path_key(cwd) != self._path_key(workspace):
                     continue
                 for record in records:
                     if record.get('type') != 'token_usage_record':
@@ -70,8 +78,8 @@ class TokenUsageService:
                     occurred_at = datetime.fromisoformat(record['timestamp'])
                     collected.append({
                         'provider_call_id': call_id,
-                        'project_id': workspace.name,
-                        'project_name': workspace.name,
+                        'project_id': workspace_name,
+                        'project_name': workspace_name,
                         'task_id': payload.get('turn_id'),
                         'task_name': names.get(payload.get('thread_id', ''))
                         or names.get(payload.get('session_id', '')),
@@ -90,17 +98,23 @@ class TokenUsageService:
         collected = self._collect()
         unique = {str(item['provider_call_id']): item for item in collected}
         if unique:
-            insert_statement = insert(TokenUsage).values(list(unique.values()))
-            statement = insert_statement.on_conflict_do_update(
-                index_elements=['provider_call_id'],
-                set_={
-                    key: getattr(insert_statement.excluded, key)
-                    for key in next(iter(unique.values()))
-                    if key != 'provider_call_id'
-                },
-            )
-            await db.execute(statement)
-            await db.commit()
+            existing_ids = set(await db.scalars(
+                select(TokenUsage.provider_call_id).where(TokenUsage.provider_call_id.in_(unique))
+            ))
+            created_time = timezone.now()
+            new_records = [
+                {**record, 'created_time': created_time}
+                for call_id, record in unique.items()
+                if call_id not in existing_ids
+            ]
+            if new_records:
+                # Usage records are immutable. Avoid rewriting the entire history on every
+                # 15-second dashboard refresh; the conflict clause only protects concurrent syncs.
+                statement = insert(TokenUsage).values(new_records).on_conflict_do_nothing(
+                    index_elements=['provider_call_id'],
+                )
+                await db.execute(statement)
+                await db.commit()
         rows = (await db.scalars(select(TokenUsage).order_by(TokenUsage.occurred_at.desc()))).all()
         calls = [TokenCall(
             id=row.provider_call_id, provider_call_id=row.provider_call_id,

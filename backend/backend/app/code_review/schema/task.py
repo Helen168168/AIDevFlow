@@ -203,3 +203,8 @@ class CodeReviewTaskExecutionDetail(GetCodeReviewTaskDetail):
     duration_ms: int | None = None
     attempts: list[CodeReviewAttemptDetail] = Field(default_factory=list)
     usage: CodeReviewUsage = Field(default_factory=CodeReviewUsage)
+
+class StagedReviewResult(BaseModel):
+    files: list[str]
+    snapshot: str | None = None
+    task: CreateCodeReviewTaskParam | None = None

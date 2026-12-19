@@ -1,5 +1,9 @@
 import request from '@/infrastructure/request'
 
+import { normalizeTokenAnalysis, type TokenAnalysisResponse } from './tokenAnalysisTransform'
+
+export { normalizeTokenAnalysis } from './tokenAnalysisTransform'
+
 export interface TokenAnalysisCall {
   id: string
   providerCallId: string
@@ -39,6 +43,12 @@ export interface TokenAnalysisData {
   }>
 }
 
-export function getTokenAnalysis(): Promise<TokenAnalysisData> {
-  return request({ url: 'token-analysis', method: 'get' })
+export async function getTokenAnalysis(): Promise<TokenAnalysisData> {
+  // The first request may import the complete local Codex history before returning.
+  const data = await request<TokenAnalysisResponse>({
+    url: 'token-analysis',
+    method: 'get',
+    timeout: 60_000,
+  })
+  return normalizeTokenAnalysis(data)
 }

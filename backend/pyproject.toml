@@ -18,6 +18,7 @@ dependencies = [
   # https://github.com/celery/celery/issues/7874
   "celery-aio-pool>=0.1.0rc8",
   "cryptography>=50.0.2",
+  "deepagents>=0.4.0",
   "dulwich>=1.2.21",
   "fast-captcha>=0.3.2",
   "fastapi-pagination[sqlalchemy]>=0.16.2",
@@ -28,7 +29,6 @@ dependencies = [
   "granian>=2.8.8",
   "itsdangerous>=2.2.0",
   "jinja2>=3.1.6",
-  "langchain>=1.0.0",
   "langchain-openai>=1.0.0",
   "loguru>=0.8.0",
   "msgspec>=0.22.0",

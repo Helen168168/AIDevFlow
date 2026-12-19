@@ -1,76 +1,94 @@
 import asyncio
 import hashlib
-
+from io import BytesIO
 from pathlib import Path
 
-from backend.app.code_review.schema.task import CreateCodeReviewTaskParam
+from dulwich import porcelain
+from dulwich.repo import Repo
+
+from backend.app.code_review.schema.task import (
+    CreateCodeReviewTaskParam,
+    StagedReviewResult,
+)
 from backend.common.exception import errors
 from backend.core.conf import settings
+
 
 LOCAL_REPOSITORY = 'local/staged'
 
 
-def _repository_root(configured_path: str) -> Path:
-    return Path(configured_path).resolve()
+def _read_staged_review() -> StagedReviewResult:
+    """读取本地 Git 暂存区。"""
 
-
-async def read_staged_review() -> tuple[list[str], str | None, CreateCodeReviewTaskParam | None]:
+    # 1. 获取并校验仓库路径
     configured_path = settings.CODE_REVIEW_LOCAL_REPOSITORY_PATH
+
     if not configured_path:
-        raise errors.ForbiddenError(msg='本地暂存区审查未启用')
-    root = await asyncio.to_thread(_repository_root, configured_path)
-    is_git_worktree = await asyncio.to_thread(lambda: root.is_dir() and (root / '.git').exists())
-    if not is_git_worktree:
-        raise errors.RequestError(msg='配置的本地路径不是 Git 工作区根目录')
+        raise errors.ForbiddenError(
+            msg='未配置本地 Git 仓库路径'
+        )
 
-    async def git(*args: str) -> str:
-        try:
-            process = await asyncio.create_subprocess_exec(
-                'git',
-                '--no-optional-locks',
-                '-c',
-                f'safe.directory={root}',
-                '-C',
-                str(root),
-                *args,
-                stdout=asyncio.subprocess.PIPE,
-                stderr=asyncio.subprocess.PIPE,
-            )
-        except OSError as exc:
-            raise errors.RequestError(msg='后端无法启动 Git') from exc
-        try:
-            stdout, _ = await asyncio.wait_for(process.communicate(), timeout=10)
-        except TimeoutError as exc:
-            process.kill()
-            await process.communicate()
-            raise errors.RequestError(msg='读取本地暂存区超时') from exc
-        if process.returncode:
-            raise errors.RequestError(msg='读取本地暂存区失败，请检查仓库和 Git 权限')
-        return stdout.decode('utf-8', errors='replace')
+    root = Path(configured_path).resolve()
 
-    paths = await git('diff', '--cached', '--name-only', '-z', '--')
-    diff = await git(
-        'diff',
-        '--cached',
-        '--no-ext-diff',
-        '--no-textconv',
-        '--',
-        ':(glob)frontend/src/**/*.vue',
-        ':(glob)frontend/src/**/*.ts',
-        ':(glob)frontend/src/**/*.js',
-        ':(glob)backend/backend/app/**/*.py',
-    )
-    files = [path for path in paths.split('\0') if path]
-    if not diff.strip():
-        return files, None, None
+    if not root.is_dir() or not (root / '.git').exists():
+        raise errors.RequestError(
+            msg='配置的本地路径不是 Git 工作区根目录'
+        )
 
-    head = (await git('rev-parse', 'HEAD')).strip()
-    snapshot = hashlib.sha256(f'{head}\0{diff}'.encode()).hexdigest()[:40]
-    task = CreateCodeReviewTaskParam(
-        repository=LOCAL_REPOSITORY,
-        pull_request_number=1,
-        commit_sha=snapshot,
-        commit_message=f'本地暂存区快照（基于 {head[:12]}）',
-        diff=diff,
-    )
-    return files, snapshot, task
+    with Repo(str(root)) as repo:
+
+        # 2. 获取暂存区文件状态
+        status = porcelain.status(repo)
+
+        files = [
+            path.decode('utf-8', errors='replace')
+            for paths in status.staged.values()
+            for path in paths
+        ]
+
+        if not files:
+            return StagedReviewResult(files=[])
+
+        # 3. 获取暂存区完整 Diff
+        output = BytesIO()
+
+        porcelain.diff(
+            repo,
+            staged=True,
+            outstream=output,
+        )
+
+        diff = output.getvalue().decode(
+            'utf-8',
+            errors='replace',
+        )
+
+        if not diff.strip():
+            return StagedReviewResult(files=files)
+
+        # 4. 获取当前 HEAD
+        head = repo.head().decode('ascii')
+
+        # 5. 生成暂存区快照标识
+        snapshot = hashlib.sha256(
+            f'{head}\0{diff}'.encode()
+        ).hexdigest()[:40]
+
+        # 6. 构建代码审查任务
+        task = CreateCodeReviewTaskParam(
+            repository=LOCAL_REPOSITORY,
+            pull_request_number=1,
+            commit_sha=snapshot,
+            commit_message=f'本地暂存区快照（基于 {head[:12]}）',
+            diff=diff,
+        )
+
+        return StagedReviewResult(
+            files=files,
+            snapshot=snapshot,
+            task=task,
+        )
+
+
+async def read_staged_review() -> StagedReviewResult:
+    return await asyncio.to_thread(_read_staged_review)

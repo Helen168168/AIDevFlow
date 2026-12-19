@@ -38,11 +38,22 @@ services:
     environment:
       - TZ=Asia/Shanghai
       - DATABASE_PORT=5432
+      - CODEX_HOME=/codex-home
+      - TOKEN_ANALYTICS_WORKSPACE_ROOT=${TOKEN_ANALYTICS_WORKSPACE_ROOT}
+      - CODE_REVIEW_LOCAL_REPOSITORY_PATH=/local-review-workspace
     depends_on:
       - fba_postgres
       - fba_redis
     volumes:
       - ./deploy/docker-compose/.env.server:/fba/backend/.env
+      - ${CODEX_HOME}:/codex-home:ro
+      # The staged-review endpoint only runs read-only git commands. Mounting
+      # .git is sufficient to read the index and objects without exposing the
+      # workspace files or allowing the container to modify the staging area.
+      - type: bind
+        source: ../.git
+        target: /local-review-workspace/.git
+        read_only: true
       - fba_static:/fba/backend/app/static
       - fba_static_upload:/fba/backend/static/upload
       - ${DOCKER_FBA_SERVER_LOG:-./logs/fba}:/var/log/fba

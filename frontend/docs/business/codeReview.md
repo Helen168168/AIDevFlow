@@ -66,6 +66,6 @@ AIDevFlow 已有 ESLint、类型检查和构建等 CI 检查。开发人员在�
 
 ## 9. 实现约束
 
-前端沿用 AIDevFlow。后端采用 FastAPI Best Architecture 的 `api → service → crud` 分层，使用 MySQL 持久化，后台任务由 Worker 执行，Agent 使用 LangChain 接入模型与只读工具。
+前端沿用 AIDevFlow。后端采用 FastAPI Best Architecture 的 `api → service → crud` 分层，使用 MySQL 持久化，后台任务由 Worker 执行，Agent 使用 Deep Agents 接入模型并执行代码审查。
 
 交付顺序为**真实 PR 创建任务并可查询 → Worker 与 Agent 执行 → 报告、反馈与 Token 展示 → 真实 PR 评测**。每个阶段都使用同一条 PR 链路验收。

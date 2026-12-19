@@ -4,7 +4,7 @@ import time
 
 from collections.abc import Awaitable, Callable
 
-from langchain.agents import create_agent
+from deepagents import create_deep_agent
 from langchain_openai import ChatOpenAI
 
 from backend.app.code_review.agent.prompt_builder import (
@@ -274,7 +274,11 @@ async def _review_batch(_task: CodeReviewInput, _batch: DiffBatch, *, prompt: st
         api_key=settings.OPENAI_API_KEY,
         base_url=settings.OPENAI_BASE_URL,
     )
-    agent = create_agent(model=model, tools=[], system_prompt=SYSTEM_PROMPT, response_format=CodeReviewReport)
+    agent = create_deep_agent(
+        model=model,
+        system_prompt=SYSTEM_PROMPT,
+        response_format=CodeReviewReport,
+    )
     started = time.perf_counter()
     try:
         async with asyncio.timeout(settings.CODE_REVIEW_MODEL_TIMEOUT_SECONDS):

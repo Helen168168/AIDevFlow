@@ -4,6 +4,7 @@ from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 from backend.app.code_review.service.local_staged_service import read_staged_review
+from backend.common.exception import errors
 from backend.core.conf import settings
 
 
@@ -14,6 +15,16 @@ class _Process:
 
     async def communicate(self) -> tuple[bytes, bytes]:
         return self._stdout, b''
+
+
+def test_read_staged_review_requires_configured_repository() -> None:
+    with patch.object(settings, 'CODE_REVIEW_LOCAL_REPOSITORY_PATH', ''):
+        try:
+            asyncio.run(read_staged_review())
+        except errors.ForbiddenError as exc:
+            assert 'CODE_REVIEW_LOCAL_REPOSITORY_PATH' in str(exc)
+        else:
+            raise AssertionError('read_staged_review should reject an unconfigured repository')
 
 
 def test_read_staged_review_uses_read_only_git_commands(tmp_path: Path) -> None:

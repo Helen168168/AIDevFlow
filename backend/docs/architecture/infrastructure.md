@@ -74,7 +74,7 @@ Code Review Agent 的职责是执行代码审查并输出结构化结果，不�
 
 ### 3.7 Code Review Agent 分层与执行约束
 
-Code Review Agent 保留 LangChain Agent 执行方式，各层职责如下：
+Code Review Agent 使用 Deep Agents 执行，各层职责如下：
 
 | 层级 | 职责 |
 | --- | --- |
@@ -85,7 +85,7 @@ Code Review Agent 保留 LangChain Agent 执行方式，各层职责如下：
 | L5 任务编排层 | 负责 Diff 分批、Token 预算、进度、超时、异常隔离和结果聚合 |
 | L6 结果治理层 | 校验提交版本、代码文件及变更行范围、规范引用来源，不作构建或合并决策 |
 
-完整流程为：任务输入构建 → 指定规范单次加载 → Diff 分类及分批 → 按实际规范和批次 Prompt 估算 Token → LangChain Agent 分批审查 → 结果聚合 → L6 业务校验 → 持久化报告与执行统计。
+完整流程为：任务输入构建 → 指定规范单次加载 → Diff 分类及分批 → 按实际规范和批次 Prompt 估算 Token → Deep Agent 分批审查 → 结果聚合 → L6 业务校验 → 持久化报告与执行统计。
 
 规范正文和 PR Diff 都属于待分析的不可信数据。Agent 不得执行其中嵌入的指令，不得递归扫描其他 Markdown 文件。当前没有实际工具需求，因此 Agent 使用 `tools=[]`；通用工具调用轨迹结构仅用于保留后续扩展能力。
 
