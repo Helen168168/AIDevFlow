@@ -528,6 +528,12 @@ onBeforeUnmount(() => {
 .result-table {
   margin-top: 16px;
 }
+.result-table :deep(.el-table__cell) {
+  padding: 10px;
+}
+.result-table :deep(.el-table__cell > .cell) {
+  padding: 0;
+}
 .path {
   overflow-wrap: anywhere;
   font-weight: 700;
