@@ -1,13 +1,12 @@
 import asyncio
 import json
 
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
 from backend.app.code_review.agent import (
     ARCHITECTURE_RULE_PATH,
     AgentResult,
     CodeReviewInput,
-    ModelUsage,
     build_review_prompt,
     code_review_agent,
     load_review_context,
@@ -45,16 +44,27 @@ def test_review_prompt_requires_architecture_check_first() -> None:
 
 def test_agent_returns_report_for_original_commit() -> None:
     task = build_model_task()
-    batch_result = AgentResult(
-        report=CodeReviewReport(commit_sha=task.commit_sha),
-        model_calls=[ModelUsage(model='test', duration_ms=0)],
-    )
-    with patch('backend.app.code_review.agent._review_batch', AsyncMock(return_value=batch_result)):
+    tools = []
+
+    class FakeAgent:
+        async def ainvoke(self, _input: object) -> dict[str, object]:
+            await tools[0](1)
+            await tools[1](1, [])
+            return {'messages': [], 'structured_response': {'commit_sha': task.commit_sha}}
+
+    def create_agent(**kwargs: object) -> FakeAgent:
+        tools.extend(kwargs['tools'])
+        return FakeAgent()
+
+    with (
+        patch('backend.app.code_review.agent.review_agent.CodeReviewAgent._create_model'),
+        patch('backend.app.code_review.agent.review_agent.create_deep_agent', side_effect=create_agent),
+    ):
         result = asyncio.run(code_review_agent.run(task))
 
     assert result.report.commit_sha == 'a' * 40
     assert result.report.suggestions == []
-    assert result.model_calls[0].model == 'test'
+    assert result.model_calls[0].model == 'gpt-5-mini'
 
 
 def test_diff_preparation_keeps_only_documented_frontend_and_backend_scope() -> None:
@@ -400,11 +410,22 @@ def test_agent_records_planned_and_completed_batches() -> None:
     async def record(batch_executions: list[dict[str, object]]) -> None:  # ruff: ignore[unused-async]
         snapshots.append([dict(item) for item in batch_executions])
 
-    batch_result = AgentResult(
-        report=CodeReviewReport(commit_sha=task.commit_sha),
-        model_calls=[ModelUsage(model='test', duration_ms=0)],
-    )
-    with patch('backend.app.code_review.agent._review_batch', AsyncMock(return_value=batch_result)):
+    tools = []
+
+    class FakeAgent:
+        async def ainvoke(self, _input: object) -> dict[str, object]:
+            await tools[0](1)
+            await tools[1](1, [])
+            return {'messages': [], 'structured_response': {'commit_sha': task.commit_sha}}
+
+    def create_agent(**kwargs: object) -> FakeAgent:
+        tools.extend(kwargs['tools'])
+        return FakeAgent()
+
+    with (
+        patch('backend.app.code_review.agent.review_agent.CodeReviewAgent._create_model'),
+        patch('backend.app.code_review.agent.review_agent.create_deep_agent', side_effect=create_agent),
+    ):
         asyncio.run(code_review_agent.run(task, batch_progress=record))
 
     assert snapshots[0][0]['status'] == 'not_started'
@@ -428,18 +449,28 @@ def test_review_context_is_loaded_once_and_reused_for_all_batches() -> None:
         ),
     )
     context = load_review_context()
-    batch_result = AgentResult(report=CodeReviewReport(commit_sha=task.commit_sha))
+    tools = []
+
+    class FakeAgent:
+        async def ainvoke(self, _input: object) -> dict[str, object]:
+            await tools[0](1)
+            await tools[1](1, [])
+            return {'messages': [], 'structured_response': {'commit_sha': task.commit_sha}}
+
+    def create_agent(**kwargs: object) -> FakeAgent:
+        tools.extend(kwargs['tools'])
+        return FakeAgent()
 
     with (
         patch('backend.app.code_review.agent.review_agent.load_review_context', return_value=context) as load,
-        patch('backend.app.code_review.agent._review_batch', AsyncMock(return_value=batch_result)) as review,
+        patch('backend.app.code_review.agent.review_agent.CodeReviewAgent._create_model'),
+        patch('backend.app.code_review.agent.review_agent.create_deep_agent', side_effect=create_agent) as create,
     ):
         asyncio.run(code_review_agent.run(task))
 
     load.assert_called_once_with()
-    assert review.await_count == 1
-    prompts = [json.loads(call.kwargs['prompt']) for call in review.await_args_list]
-    assert all(prompt['architecture_rule']['content'] == context.rule_content for prompt in prompts)
+    create.assert_called_once()
+    assert tools[0].__self__.rule_content == context.rule_content
 
 
 def test_report_validation_rejects_line_outside_changed_range() -> None:

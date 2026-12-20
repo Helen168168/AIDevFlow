@@ -917,7 +917,7 @@ requires-dist = [
     { name = "celery", specifier = ">=5.7.0" },
     { name = "celery-aio-pool", specifier = ">=0.1.0rc8" },
     { name = "cryptography", specifier = ">=50.0.2" },
-    { name = "deepagents", specifier = ">=0.4.0" },
+    { name = "deepagents", specifier = ">=0.7.53,<0.8" },
     { name = "dulwich", specifier = ">=1.2.21" },
     { name = "fast-captcha", specifier = ">=0.3.2" },
     { name = "fastapi", extras = ["standard-no-fastapi-cloud-cli"], specifier = ">=0.162.5" },

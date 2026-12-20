@@ -1,9 +1,8 @@
 import asyncio
 
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
 
-from backend.app.code_review.agent import AgentResult, CodeReviewInput, ModelUsage, code_review_agent
-from backend.app.code_review.schema.task import CodeReviewReport
+from backend.app.code_review.agent import CodeReviewInput, code_review_agent
 
 
 def test_code_review_agent_runs_all_business_steps() -> None:
@@ -19,11 +18,24 @@ def test_code_review_agent_runs_all_business_steps() -> None:
         ci_results=[],
     )
 
-    batch_result = AgentResult(
-        report=CodeReviewReport(commit_sha=task.commit_sha),
-        model_calls=[ModelUsage(model='test', duration_ms=0)],
-    )
-    with patch('backend.app.code_review.agent._review_batch', AsyncMock(return_value=batch_result)):
+    class FakeAgent:
+        async def ainvoke(self, _input: object) -> dict[str, object]:
+            batch = await tools[0](1)
+            retried_batch = await tools[0](1)
+            assert retried_batch == batch
+            await tools[1](1, [])
+            return {'messages': [], 'structured_response': {'commit_sha': batch['commit_sha']}}
+
+    tools = []
+
+    def create_agent(**kwargs: object) -> FakeAgent:
+        tools.extend(kwargs['tools'])
+        return FakeAgent()
+
+    with (
+        patch('backend.app.code_review.agent.review_agent.CodeReviewAgent._create_model'),
+        patch('backend.app.code_review.agent.review_agent.create_deep_agent', side_effect=create_agent),
+    ):
         result = asyncio.run(code_review_agent.run(task))
 
     assert result.report.commit_sha == task.commit_sha
