@@ -20,6 +20,8 @@ BatchProgressCallback = Callable[[list[dict[str, object]]], Awaitable[None]]
 class ReviewSession:
     """Deterministic task state exposed to one Deep Agent through narrow tools."""
 
+    MAX_REJECTED_SUBMISSIONS_PER_BATCH = 2
+
     def __init__(
         self,
         task: CodeReviewInput,
@@ -45,6 +47,7 @@ class ReviewSession:
         ]
         self.consumed_tokens = 0
         self._started: dict[int, float] = {}
+        self._rejected_submissions: dict[int, int] = {}
 
     def _build_executions(self) -> list[dict[str, object]]:
         return [
@@ -67,13 +70,13 @@ class ReviewSession:
         """Return one prepared batch after enforcing task budget and execution order."""
         index = self._index(batch_number)
         execution = self.executions[index]
-        # Agent runtimes may retry an identical tool call when continuing a model
-        # turn. Reading the active batch is side-effect free, so make that retry
-        # idempotent instead of failing the whole review.
-        if execution['status'] == 'running':
+        # Reading a previously started batch is side-effect free. Agent runtimes
+        # may repeat tool calls while continuing a model turn, including after a
+        # submission has completed.
+        if execution['status'] in {'running', 'completed'}:
             return self._batch_payload(batch_number, index)
-        if execution['status'] != 'not_started':
-            raise ValueError(f'Batch {batch_number} is already {execution["status"]}')
+        if execution['status'] in {'failed', 'skipped'}:
+            return {'batch_number': batch_number, 'available': False, 'reason': execution['error']}
         if any(item['status'] == 'running' for item in self.executions):
             raise ValueError('Finish the running batch before requesting another batch')
         estimate = self.request_tokens[index]
@@ -117,7 +120,33 @@ class ReviewSession:
                 for path in batch.paths
             ],
         )
-        validate_report(self.task, type('_Result', (), {'report': partial})(), loaded_rule_paths={self.rule_path})
+        try:
+            validate_report(self.task, type('_Result', (), {'report': partial})(), loaded_rule_paths={self.rule_path})
+        except ValueError as exc:
+            rejected_count = self._rejected_submissions.get(batch_number, 0) + 1
+            self._rejected_submissions[batch_number] = rejected_count
+            if rejected_count >= self.MAX_REJECTED_SUBMISSIONS_PER_BATCH:
+                reason = (
+                    f'Batch review validation failed after {rejected_count} submissions: {exc}'
+                )
+                self.consumed_tokens += self.request_tokens[index]
+                await self._mark_unreviewed(index, reason, status='failed')
+                return {
+                    'accepted': True,
+                    'batch_number': batch_number,
+                    'finding_count': 0,
+                    'completed_as': 'unreviewed',
+                    'error': reason,
+                }
+            # Give the model one bounded correction attempt. Without a limit the
+            # agent can repeat an invalid tool call until the global task timeout.
+            return {
+                'accepted': False,
+                'batch_number': batch_number,
+                'error': str(exc),
+                'allowed_line_ranges': list(batch.line_ranges),
+                'remaining_attempts': self.MAX_REJECTED_SUBMISSIONS_PER_BATCH - rejected_count,
+            }
         self.suggestions.extend(parsed)
         self.completed_batches.add(batch_number)
         self.consumed_tokens += self.request_tokens[index]
@@ -146,10 +175,14 @@ class ReviewSession:
         for path in dict.fromkeys(path for batch in self.prepared.batches for path in batch.paths):
             planned = {i for i, batch in enumerate(self.prepared.batches, start=1) if path in batch.paths}
             if planned and planned <= self.completed_batches and path not in incomplete_paths:
-                reviewed.append(ReviewedCodeReviewFile(
-                    path=path,
-                    line_ranges=[r for batch in self.prepared.batches for r in batch.line_ranges if r['path'] == path],
-                ))
+                reviewed.append(
+                    ReviewedCodeReviewFile(
+                        path=path,
+                        line_ranges=[
+                            r for batch in self.prepared.batches for r in batch.line_ranges if r['path'] == path
+                        ],
+                    )
+                )
         return CodeReviewReport(
             commit_sha=self.task.commit_sha,
             suggestions=list(
@@ -159,9 +192,9 @@ class ReviewSession:
             skipped_files=[
                 SkippedCodeReviewFile(path=item.path, reason=item.reason) for item in self.prepared.skipped_files
             ],
-            unreviewed_files=list({
-                (item.path, item.reason, repr(item.line_ranges)): item for item in self.unreviewed
-            }.values()),
+            unreviewed_files=list(
+                {(item.path, item.reason, repr(item.line_ranges)): item for item in self.unreviewed}.values()
+            ),
         )
 
     def _index(self, batch_number: int) -> int:

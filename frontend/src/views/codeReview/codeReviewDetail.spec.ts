@@ -5,6 +5,7 @@ import {
   buildFileExecutionResults,
   buildFileReviewResults,
   formatChangedLines,
+  hasIncompleteReview,
   prioritizeFilesWithSuggestions,
 } from './codeReviewDetail'
 
@@ -34,6 +35,15 @@ function batch(
 }
 
 describe('code review detail file aggregation', () => {
+  it('marks a succeeded task with failed batches as an incomplete review', () => {
+    expect(
+      hasIncompleteReview(emptyReport, [
+        batch('failed', 'src/a.ts', '1', 'Agent did not complete this batch'),
+      ]),
+    ).toBe(true)
+    expect(hasIncompleteReview(emptyReport, [batch('completed', 'src/a.ts', '1')])).toBe(false)
+  })
+
   it('merges all ranges and statuses for a file split across batches', () => {
     const result = buildFileReviewResults(emptyReport, [
       batch('completed', 'src/a.ts', '1–120'),

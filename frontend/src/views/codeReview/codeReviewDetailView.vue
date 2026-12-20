@@ -6,6 +6,7 @@ import AppShell from '@/components/appShell/AppShell.vue'
 import {
   buildFileExecutionResults,
   buildFileReviewResults,
+  hasIncompleteReview,
   prioritizeFilesWithSuggestions,
 } from './codeReviewDetail'
 
@@ -41,6 +42,14 @@ const pagedFiles = computed(() => {
 })
 const pagedBatches = computed(() => executionFiles.value)
 const suggestions = computed(() => detail.value?.report?.suggestions ?? [])
+const incompleteReview = computed(() => hasIncompleteReview(detail.value?.report, batches.value))
+const summaryStatus = computed(() => {
+  if (detail.value?.status === 'succeeded' && incompleteReview.value) {
+    return { label: '审查不完整', type: 'warning' as const }
+  }
+  const status = detail.value?.status ?? ''
+  return { label: statusLabels[status] ?? status, type: tagType(status) }
+})
 const statusLabels: Record<string, string> = {
   pending: '等待中',
   running: '审查中',
@@ -165,14 +174,19 @@ onBeforeUnmount(() => {
                   >
                 </div>
               </div>
-              <ElTag :type="tagType(detail.status)">{{
-                statusLabels[detail.status] ?? detail.status
-              }}</ElTag>
+              <ElTag :type="summaryStatus.type">{{ summaryStatus.label }}</ElTag>
             </div>
             <ElAlert
               v-if="detail.failure_reason"
               :title="detail.failure_reason"
               type="error"
+              :closable="false"
+              show-icon
+            />
+            <ElAlert
+              v-else-if="detail.status === 'succeeded' && incompleteReview"
+              title="部分文件未完成审查，请以下方文件状态和失败原因为准"
+              type="warning"
               :closable="false"
               show-icon
             />

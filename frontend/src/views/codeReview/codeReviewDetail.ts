@@ -27,6 +27,16 @@ export interface FileExecutionResult {
   }>
 }
 
+export function hasIncompleteReview(
+  report: CodeReviewReport | null | undefined,
+  batches: CodeReviewBatchExecution[] | null | undefined,
+): boolean {
+  return (
+    (report?.unreviewed_files?.length ?? 0) > 0 ||
+    (batches ?? []).some((batch) => batch.status === 'failed' || batch.status === 'skipped')
+  )
+}
+
 function suggestionPath(suggestion: CodeReviewSuggestion): string {
   const firstLocation = suggestion.code_location.split(/[,;，；\n]|\band\b/i, 1)[0]?.trim() ?? ''
   return firstLocation
