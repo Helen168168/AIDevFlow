@@ -7,12 +7,18 @@ import pytest
 from pydantic import ValidationError
 from starlette.background import BackgroundTasks
 
-from backend.app.code_review.api.v1.task import create_code_review_task, create_local_staged_review, router
+from backend.app.code_review.api.v1.task import (
+    create_code_review_task,
+    create_local_staged_review,
+    preview_local_staged_review,
+    router,
+)
 from backend.app.code_review.crud.crud_task import code_review_task_dao
 from backend.app.code_review.model import CodeReviewTask
 from backend.app.code_review.schema.task import (
     CodeReviewTaskExecutionDetail,
     CreateCodeReviewTaskParam,
+    StagedReviewResult,
 )
 from backend.app.code_review.security import verify_code_review_ci_token
 from backend.app.code_review.service.review_service import code_review_service
@@ -140,7 +146,13 @@ def test_create_local_staged_review_persists_pending_without_dispatch() -> None:
     with (
         patch(
             'backend.app.code_review.api.v1.task.read_staged_review',
-            AsyncMock(return_value=(['backend/app.py'], 'b' * 40, local_task)),
+            AsyncMock(
+                return_value=StagedReviewResult(
+                    files=['backend/app.py'],
+                    snapshot='b' * 40,
+                    task=local_task,
+                )
+            ),
         ),
         patch.object(
             code_review_service,
@@ -157,6 +169,22 @@ def test_create_local_staged_review_persists_pending_without_dispatch() -> None:
     create_mock.assert_awaited_once_with(db=db, obj=local_task)
     db.commit.assert_awaited_once()
     dispatch_mock.assert_not_called()
+
+
+def test_preview_local_staged_review_serializes_result_model() -> None:
+    staged_review = StagedReviewResult(
+        files=['backend/app.py'],
+        snapshot='b' * 40,
+    )
+
+    with patch(
+        'backend.app.code_review.api.v1.task.read_staged_review',
+        AsyncMock(return_value=staged_review),
+    ):
+        response = asyncio.run(preview_local_staged_review())
+
+    assert response.data.files == ['backend/app.py']
+    assert response.data.snapshot == 'b' * 40
 
 
 def test_task_list_orders_latest_first() -> None:

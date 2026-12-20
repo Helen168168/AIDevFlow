@@ -1,0 +1,32 @@
+services:
+  fba_server:
+    volumes:
+      - .:/fba
+      - ./deploy/docker-compose/.env.server:/fba/backend/.env
+      - ${CODEX_HOME}:/codex-home:ro
+      - type: bind
+        source: ../.git
+        target: /local-review-workspace/.git
+        read_only: true
+      - fba_static:/fba/backend/app/static
+      - fba_static_upload:/fba/backend/static/upload
+      - ${DOCKER_FBA_SERVER_LOG:-./logs/fba}:/var/log/fba
+    command: ["granian", "main:app", "--interface", "asgi", "--host", "0.0.0.0", "--port", "8001", "--metrics", "--metrics-address", "0.0.0.0", "--metrics-port", "8002", "--workers", "1", "--backlog", "1024", "--workers-kill-timeout", "120", "--backpressure", "2000", "--pid-file", "/var/run/granian.pid", "--log", "--log-level", "debug", "--reload"]
+
+  fba_celery_worker:
+    volumes:
+      - .:/fba
+      - ./deploy/docker-compose/.env.server:/fba/backend/.env
+      - ${DOCKER_FBA_SERVER_LOG:-./logs/fba}:/var/log/fba
+
+  fba_celery_beat:
+    volumes:
+      - .:/fba
+      - ./deploy/docker-compose/.env.server:/fba/backend/.env
+      - ${DOCKER_FBA_SERVER_LOG:-./logs/fba}:/var/log/fba
+
+  fba_celery_flower:
+    volumes:
+      - .:/fba
+      - ./deploy/docker-compose/.env.server:/fba/backend/.env
+      - ${DOCKER_FBA_SERVER_LOG:-./logs/fba}:/var/log/fba

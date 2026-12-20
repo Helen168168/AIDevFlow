@@ -41,7 +41,8 @@ shared components/methods/infrastructure, duplicate implementation, over-design,
 readability, maintainability, and extension cost.
 Every finding must contain rule, code_location, problem_and_impact, recommendation, evidence, handling_level,
 and conclusion. Cite the supplied rule path and a changed post-change line. Use the exact deleted-file form
-`path (deleted)` when applicable.
+`path (deleted)` when applicable. When a finding covers multiple files, list every complete path separately;
+never abbreviate locations with summaries such as `+ N other files`.
 Use conclusion=needs_human_verification when evidence is insufficient, and state what evidence is missing and
 how to verify it. Never invent a violation.
 Write human-readable report content in Simplified Chinese. Keep paths, identifiers, API names, and quoted code

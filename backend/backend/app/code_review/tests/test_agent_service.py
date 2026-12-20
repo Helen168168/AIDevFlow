@@ -228,6 +228,42 @@ def test_report_validation_accepts_multiple_deleted_locations() -> None:
     code_review_agent.validate(task, result)
 
 
+def test_report_validation_accepts_deleted_location_with_model_summary_suffix() -> None:
+    task = CodeReviewInput(
+        repository='openai/aidevflow',
+        pull_request_number=12,
+        commit_sha='a' * 40,
+        commit_message='remove legacy order module',
+        ci_results=[],
+        diff=(
+            'diff --git a/backend/backend/app/order/api/__init__.py '
+            'b/backend/backend/app/order/api/__init__.py\n'
+            'deleted file mode 100644\n'
+        ),
+    )
+    result = AgentResult(
+        report=CodeReviewReport(
+            commit_sha=task.commit_sha,
+            suggestions=[
+                CodeReviewSuggestion(
+                    rule='legacy module removal must remain complete',
+                    problem_and_impact='partial removal leaves dead imports',
+                    code_location=(
+                        'backend/backend/app/order/api/__init__.py (deleted) '
+                        '+ 6 other order module files deleted'
+                    ),
+                    evidence='the explicit deleted file is part of the supplied diff',
+                    recommendation='remove all legacy imports in the same change',
+                    handling_level='blocking',
+                    conclusion='supported',
+                )
+            ],
+        ),
+    )
+
+    code_review_agent.validate(task, result)
+
+
 def test_report_validation_accepts_common_location_formats_and_renames() -> None:
     task = CodeReviewInput(
         repository='openai/aidevflow',

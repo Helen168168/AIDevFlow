@@ -1,20 +1,13 @@
 import asyncio
 
 from pathlib import Path
-from unittest.mock import AsyncMock, patch
+from unittest.mock import patch
+
+from dulwich import porcelain
 
 from backend.app.code_review.service.local_staged_service import read_staged_review
 from backend.common.exception import errors
 from backend.core.conf import settings
-
-
-class _Process:
-    def __init__(self, stdout: bytes) -> None:
-        self.returncode = 0
-        self._stdout = stdout
-
-    async def communicate(self) -> tuple[bytes, bytes]:
-        return self._stdout, b''
 
 
 def test_read_staged_review_requires_configured_repository() -> None:
@@ -27,46 +20,35 @@ def test_read_staged_review_requires_configured_repository() -> None:
             raise AssertionError('read_staged_review should reject an unconfigured repository')
 
 
-def test_read_staged_review_uses_read_only_git_commands(tmp_path: Path) -> None:
-    (tmp_path / '.git').mkdir()
-    outputs = iter(
-        (
-            b'backend/backend/app/example.py\0',
-            b'diff --git a/backend/backend/app/example.py b/backend/backend/app/example.py\n+new file mode 100644\n',
-            b'0123456789abcdef0123456789abcdef01234567\n',
-        )
+def test_read_staged_review_keeps_temporary_objects_in_memory(tmp_path: Path) -> None:
+    source = tmp_path / 'backend' / 'backend' / 'app' / 'example.py'
+    source.parent.mkdir(parents=True)
+    source.write_text('value = 1\n', encoding='utf-8')
+
+    repo = porcelain.init(tmp_path)
+    porcelain.add(repo, paths=[str(source.relative_to(tmp_path))])
+    porcelain.commit(
+        repo,
+        message=b'initial commit',
+        author=b'Test <test@example.com>',
+        committer=b'Test <test@example.com>',
     )
-    commands: list[tuple[str, ...]] = []
+    source.write_text('value = 2\n', encoding='utf-8')
+    porcelain.add(repo, paths=[str(source.relative_to(tmp_path))])
+    object_files_before = sorted(
+        path.relative_to(repo.path) for path in Path(repo.path, 'objects').rglob('*') if path.is_file()
+    )
 
-    async def create_process(*args: str, **_kwargs: object) -> _Process:  # ruff: ignore[unused-async]
-        commands.append(args)
-        return _Process(next(outputs))
+    with patch.object(settings, 'CODE_REVIEW_LOCAL_REPOSITORY_PATH', str(tmp_path)):
+        result = asyncio.run(read_staged_review())
 
-    with (
-        patch.object(settings, 'CODE_REVIEW_LOCAL_REPOSITORY_PATH', str(tmp_path)),
-        patch('asyncio.create_subprocess_exec', AsyncMock(side_effect=create_process)),
-    ):
-        files, snapshot, task = asyncio.run(read_staged_review())
+    object_files_after = sorted(
+        path.relative_to(repo.path) for path in Path(repo.path, 'objects').rglob('*') if path.is_file()
+    )
 
-    assert files == ['backend/backend/app/example.py']
-    assert snapshot is not None
-    assert task is not None
-    assert task.repository == 'local/staged'
-    assert task.diff.startswith('diff --git')
-    git_arguments = [command[6:] for command in commands]
-    assert git_arguments == [
-        ('diff', '--cached', '--name-only', '-z', '--'),
-        (
-            'diff',
-            '--cached',
-            '--no-ext-diff',
-            '--no-textconv',
-            '--',
-            ':(glob)frontend/src/**/*.vue',
-            ':(glob)frontend/src/**/*.ts',
-            ':(glob)frontend/src/**/*.js',
-            ':(glob)backend/backend/app/**/*.py',
-        ),
-        ('rev-parse', 'HEAD'),
-    ]
-    assert all('update-index' not in command and 'add' not in command for command in git_arguments)
+    assert result.files == ['backend/backend/app/example.py']
+    assert result.snapshot is not None
+    assert result.task is not None
+    assert result.task.repository == 'local/staged'
+    assert result.task.diff.startswith('diff --git')
+    assert object_files_after == object_files_before

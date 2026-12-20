@@ -13,6 +13,10 @@ _LOCATION_SEPARATOR = re.compile(
 _LOCATION_ANNOTATION = re.compile(r'\s+(?:\([^\r\n()]{1,80}\)|\[[^\r\n\[\]]{1,80}\])\s*$')
 _LOCATION_LINE = re.compile(r'(?::L?(\d+)(?:-L?(\d+))?|#L(\d+)(?:-L?(\d+))?)$')
 _LOCATION_NAMED_LINE = re.compile(r'\blines?\s+(\d+)(?:\s*[-\u2013\u2014]\s*(\d+))?', re.IGNORECASE)
+_LOCATION_SUMMARY_SUFFIX = re.compile(
+    r'\s*\+\s*\d+\s+other\b[^\r\n]*$',
+    re.IGNORECASE,
+)
 _RULE_PATH = re.compile(r'docs/[^\s,;，；)\]}><"\']+?\.md')
 
 
@@ -52,6 +56,10 @@ def _parse_locations(code_location: str) -> list[ParsedLocation]:
     locations: list[ParsedLocation] = []
     for value in _LOCATION_SEPARATOR.split(code_location):
         normalized = value.strip().strip('`')
+        # A model may append a summary such as
+        # ``path.py (deleted) + 6 other module files deleted``. The summary is
+        # not a verifiable location, while the explicit path before it is.
+        normalized = _LOCATION_SUMMARY_SUFFIX.sub('', normalized).strip()
         named_line_match = _LOCATION_NAMED_LINE.search(normalized)
         named_start = named_end = None
         if named_line_match:

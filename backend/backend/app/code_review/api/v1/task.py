@@ -85,8 +85,13 @@ def _dispatch_code_review(task_id: str) -> None:
 
 @router.get('/local/staged', summary='预览本地暂存文件', dependencies=[DependsJwtAuth])
 async def preview_local_staged_review() -> ResponseSchemaModel[LocalStagedReviewPreview]:
-    files, snapshot, _ = await read_staged_review()
-    return response_base.success(data=LocalStagedReviewPreview(files=files, snapshot=snapshot))
+    staged_review = await read_staged_review()
+    return response_base.success(
+        data=LocalStagedReviewPreview(
+            files=staged_review.files,
+            snapshot=staged_review.snapshot,
+        )
+    )
 
 
 @router.post(
@@ -100,10 +105,10 @@ async def create_local_staged_review(
 ) -> ResponseSchemaModel[CreateCodeReviewTaskResult]:
     # 在服务端读取并固化当前暂存快照，客户端不上传源码或快照标识。
     # 此步骤只创建 pending 任务；模型调用只能由显式 dispatch 接口触发。
-    _, _, task = await read_staged_review()
-    if task is None:
+    staged_review = await read_staged_review()
+    if staged_review.task is None:
         raise errors.RequestError(msg='暂存区没有可审核的源码变更')
-    result = await code_review_service.create(db=db, obj=task)
+    result = await code_review_service.create(db=db, obj=staged_review.task)
     await db.commit()
     return response_base.success(data=result)
 
