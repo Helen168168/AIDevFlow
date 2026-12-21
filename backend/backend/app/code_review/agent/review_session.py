@@ -30,6 +30,7 @@ class ReviewSession:
         *,
         rule_path: str,
         rule_content: str,
+        dimension: str | None = None,
         batch_progress: BatchProgressCallback | None = None,
     ) -> None:
         self.task = task
@@ -37,6 +38,7 @@ class ReviewSession:
         self.request_tokens = request_tokens
         self.rule_path = rule_path
         self.rule_content = rule_content
+        self.dimension = dimension
         self.batch_progress = batch_progress
         self.executions = self._build_executions()
         self.suggestions: list[CodeReviewSuggestion] = []
@@ -53,6 +55,7 @@ class ReviewSession:
         return [
             {
                 'batch_number': index,
+                'dimension': self.dimension,
                 'side': batch.side,
                 'files': list(batch.line_ranges),
                 'estimated_input_tokens': self.request_tokens[index - 1],
@@ -110,7 +113,10 @@ class ReviewSession:
         execution = self.executions[index]
         if execution['status'] != 'running':
             raise ValueError(f'Batch {batch_number} is not running')
-        parsed = [CodeReviewSuggestion.model_validate(item) for item in suggestions]
+        parsed = [
+            CodeReviewSuggestion.model_validate({**item, 'dimension': self.dimension})
+            for item in suggestions
+        ]
         batch = self.prepared.batches[index]
         partial = CodeReviewReport(
             commit_sha=self.task.commit_sha,

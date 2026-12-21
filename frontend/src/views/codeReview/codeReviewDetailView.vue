@@ -1,102 +1,157 @@
 <script setup lang="ts">
-import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
+import { computed, nextTick, onBeforeUnmount, onMounted, ref } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
-import { getCodeReviewTaskDetail, type CodeReviewTaskDetail } from '@/api/codeReview'
-import AppShell from '@/components/appShell/AppShell.vue'
 import {
-  buildFileExecutionResults,
-  buildFileReviewResults,
-  hasIncompleteReview,
-  prioritizeFilesWithSuggestions,
-} from './codeReviewDetail'
+  getCodeReviewTaskDetail,
+  retryCodeReviewTask,
+  type CodeReviewBatchExecution,
+  type CodeReviewDimension,
+  type CodeReviewSuggestion,
+  type CodeReviewTaskDetail,
+} from '@/api/codeReview'
+import AppShell from '@/components/appShell/AppShell.vue'
+import { buildFileReviewResults, hasIncompleteReview } from './codeReviewDetail'
 
 defineOptions({ name: 'CodeReviewDetailView' })
 const route = useRoute()
 const router = useRouter()
 const loading = ref(false)
+const retrying = ref(false)
+const printing = ref(false)
 const detail = ref<CodeReviewTaskDetail | null>(null)
+const activeDimension = ref<'all' | CodeReviewDimension>('all')
+const levelFilter = ref('all')
+const conclusionFilter = ref('all')
+const pathFilter = ref('')
 let pollingTimer: ReturnType<typeof globalThis.setTimeout> | null = null
+
+const dimensionConfigs: Array<{ key: CodeReviewDimension; label: string; icon: string }> = [
+  { key: 'frontend_code', label: '前端代码规范', icon: '▣' },
+  { key: 'backend_code', label: '后端代码规范', icon: '⌘' },
+  { key: 'frontend_security', label: '前端安全规范', icon: '◇' },
+  { key: 'backend_security', label: '后端安全规范', icon: '⬡' },
+]
+const dimensionLabel = Object.fromEntries(dimensionConfigs.map((item) => [item.key, item.label]))
 const latestAttempt = computed(() => detail.value?.attempts?.at(-1) ?? null)
 const batches = computed(() => latestAttempt.value?.batch_executions ?? [])
-const files = computed(() => buildFileReviewResults(detail.value?.report, batches.value))
-const executionFiles = computed(() => buildFileExecutionResults(batches.value))
-const combinedFiles = computed(() => {
-  const executions = new Map(executionFiles.value.map((item) => [item.path, item.batches]))
-  return prioritizeFilesWithSuggestions(
-    files.value.map((file) => ({ ...file, executions: executions.get(file.path) ?? [] })),
-  )
-})
-const fileStatusFilter = ref('all')
-const filteredFiles = computed(() =>
-  fileStatusFilter.value === 'all'
-    ? combinedFiles.value
-    : combinedFiles.value.filter((file) => file.status === fileStatusFilter.value),
-)
-const filePage = ref(1)
-const filePageSize = ref(10)
-const batchPage = ref(1)
-const batchPageSize = ref(10)
-const pagedFiles = computed(() => {
-  const start = (filePage.value - 1) * filePageSize.value
-  return filteredFiles.value.slice(start, start + filePageSize.value)
-})
-const pagedBatches = computed(() => executionFiles.value)
 const suggestions = computed(() => detail.value?.report?.suggestions ?? [])
-const incompleteReview = computed(() => hasIncompleteReview(detail.value?.report, batches.value))
-const summaryStatus = computed(() => {
-  if (detail.value?.status === 'succeeded' && incompleteReview.value) {
-    return { label: '审查不完整', type: 'warning' as const }
-  }
-  const status = detail.value?.status ?? ''
-  return { label: statusLabels[status] ?? status, type: tagType(status) }
+const incomplete = computed(() => hasIncompleteReview(detail.value?.report, batches.value))
+const sourceBranch = computed(() => {
+  const message = detail.value?.commit_message ?? ''
+  return message.match(/提交分支：(.+?) ·/)?.[1] ?? '—'
 })
-const statusLabels: Record<string, string> = {
+const displayedCommitMessage = computed(() =>
+  (detail.value?.commit_message ?? '').replace(/ · 提交分支：.+? · /, ' · '),
+)
+
+function fallbackDimension(item: CodeReviewSuggestion): CodeReviewDimension {
+  return item.code_location.toLowerCase().startsWith('frontend/') ? 'frontend_code' : 'backend_code'
+}
+function issueDimension(item: CodeReviewSuggestion): CodeReviewDimension {
+  return item.dimension ?? fallbackDimension(item)
+}
+function dimensionBatches(key: CodeReviewDimension): CodeReviewBatchExecution[] {
+  const explicit = batches.value.filter((item) => item.dimension === key)
+  if (explicit.length) {
+    return explicit
+  }
+  if (batches.value.some((item) => item.dimension)) {
+    return []
+  }
+  const side = key.startsWith('frontend') ? 'frontend' : 'backend'
+  return key.endsWith('_code')
+    ? batches.value.filter((item) => item.side === side || item.side === 'mixed')
+    : []
+}
+function countIssues(
+  key: CodeReviewDimension,
+  predicate: (item: CodeReviewSuggestion) => boolean,
+): number {
+  return suggestions.value.filter((item) => issueDimension(item) === key && predicate(item)).length
+}
+const dimensions = computed(() =>
+  dimensionConfigs.map((config) => {
+    const items = dimensionBatches(config.key)
+    const completed = items.filter((item) => item.status === 'completed').length
+    const failed = items.some((item) => ['failed', 'skipped'].includes(item.status))
+    const running = items.some((item) => ['running', 'not_started'].includes(item.status))
+    let status = 'completed'
+    if (!items.length) {
+      status = 'not_applicable'
+    } else if (failed && completed) {
+      status = 'partial'
+    } else if (failed) {
+      status = 'failed'
+    } else if (running) {
+      status = 'running'
+    }
+    return {
+      ...config,
+      items,
+      completed,
+      status,
+      duration: items.reduce((sum, item) => sum + (item.duration_ms ?? 0), 0),
+      blocking: countIssues(config.key, (item) => item.handling_level === 'blocking'),
+      advisory: countIssues(config.key, (item) => item.handling_level === 'advisory'),
+      verification: countIssues(
+        config.key,
+        (item) => item.conclusion === 'needs_human_verification',
+      ),
+    }
+  }),
+)
+const statusLabel: Record<string, string> = {
   pending: '等待中',
   running: '审查中',
-  succeeded: '已完成',
-  failed: '失败',
-}
-const batchLabels: Record<string, string> = {
+  succeeded: '审查完成',
+  failed: '审查失败',
+  completed: '审查完成',
+  partial: '部分完成',
+  not_applicable: '无需审查',
   not_started: '未开始',
-  running: '执行中',
-  completed: '已完成',
-  failed: '失败',
+  skipped: '已跳过',
 }
-const fileStatus = {
-  completed: { label: '已审完', type: 'success' },
-  partial: { label: '部分审完', type: 'warning' },
-  failed: { label: '执行失败', type: 'danger' },
-  unreviewed: { label: '未审查', type: 'info' },
-  unknown: { label: '无法确认', type: 'info' },
-} as const
-const prUrl = computed(() =>
-  detail.value
-    ? `https://github.com/${detail.value.repository}/pull/${detail.value.pull_request_number}`
-    : '#',
+const filteredSuggestions = computed(() => {
+  const dimension = printing.value ? 'all' : activeDimension.value
+  const level = printing.value ? 'all' : levelFilter.value
+  const conclusion = printing.value ? 'all' : conclusionFilter.value
+  const query = printing.value ? '' : pathFilter.value.trim().toLowerCase()
+  return [...suggestions.value]
+    .filter((item) => dimension === 'all' || issueDimension(item) === dimension)
+    .filter((item) => level === 'all' || item.handling_level === level)
+    .filter((item) => conclusion === 'all' || item.conclusion === conclusion)
+    .filter(
+      (item) =>
+        !query || `${item.code_location} ${item.problem_and_impact}`.toLowerCase().includes(query),
+    )
+    .sort((left, right) => issuePriority(left) - issuePriority(right))
+})
+function issuePriority(item: CodeReviewSuggestion): number {
+  if (item.handling_level === 'blocking' && item.conclusion === 'supported') {
+    return 0
+  }
+  return item.conclusion === 'needs_human_verification' ? 1 : 2
+}
+const allFiles = computed(() => buildFileReviewResults(detail.value?.report, batches.value))
+const changedFileCount = computed(() => allFiles.value.length)
+const reviewedFileCount = computed(
+  () => allFiles.value.filter((item) => item.status === 'completed').length,
 )
-const reviewSource = computed(() => {
-  if (detail.value?.repository === 'local/staged') {
-    return '本地暂存区'
-  }
-  if (detail.value) {
-    return `${detail.value.repository} · PR #${detail.value.pull_request_number}`
-  }
-  return '代码变更'
-})
-watch([filteredFiles, filePageSize], () => {
-  filePage.value = Math.min(
-    filePage.value,
-    Math.max(1, Math.ceil(filteredFiles.value.length / filePageSize.value)),
-  )
-})
-watch(fileStatusFilter, () => {
-  filePage.value = 1
-})
+const coverage = computed(() =>
+  changedFileCount.value ? Math.round((reviewedFileCount.value / changedFileCount.value) * 100) : 0,
+)
+const blockingCount = computed(
+  () => suggestions.value.filter((item) => item.handling_level === 'blocking').length,
+)
+const advisoryCount = computed(
+  () => suggestions.value.filter((item) => item.handling_level === 'advisory').length,
+)
+
 function tagType(status: string): 'success' | 'warning' | 'danger' | 'info' {
   if (['succeeded', 'completed'].includes(status)) {
     return 'success'
   }
-  if (['pending', 'running', 'not_started'].includes(status)) {
+  if (['pending', 'running', 'not_started', 'partial'].includes(status)) {
     return 'warning'
   }
   return status === 'failed' ? 'danger' : 'info'
@@ -105,10 +160,10 @@ function duration(value?: number | null): string {
   if (value === null || value === undefined) {
     return '—'
   }
-  return value < 1000 ? `${value} ms` : `${(value / 1000).toFixed(2)} s`
+  return value < 1000 ? `${value} ms` : `${(value / 1000).toFixed(1)} s`
 }
-function tokens(value?: number | null): string {
-  return value === null || value === undefined ? '—' : value.toLocaleString('zh-CN')
+function formatTime(value?: string | null): string {
+  return value ? new Date(value).toLocaleString('zh-CN', { hour12: false }) : '—'
 }
 async function loadDetail(): Promise<void> {
   loading.value = true
@@ -124,12 +179,32 @@ function schedulePolling(): void {
     globalThis.clearTimeout(pollingTimer)
   }
   pollingTimer = null
-  if (detail.value?.status === 'pending' || detail.value?.status === 'running') {
-    pollingTimer = globalThis.setTimeout(() => {
-      pollingTimer = null
-      void loadDetail()
-    }, 3000)
+  if (['pending', 'running'].includes(detail.value?.status ?? '')) {
+    pollingTimer = globalThis.setTimeout(() => void loadDetail(), 3000)
   }
+}
+async function retry(): Promise<void> {
+  if (!detail.value) {
+    return
+  }
+  retrying.value = true
+  try {
+    await retryCodeReviewTask(detail.value.task_id)
+    await loadDetail()
+  } finally {
+    retrying.value = false
+  }
+}
+async function exportPdf(): Promise<void> {
+  printing.value = true
+  const previousTitle = globalThis.document.title
+  globalThis.document.title = `代码审查报告-${detail.value?.commit_sha.slice(0, 8) ?? 'report'}`
+  await nextTick()
+  globalThis.print()
+  globalThis.setTimeout(() => {
+    printing.value = false
+    globalThis.document.title = previousTitle
+  }, 500)
 }
 onMounted(loadDetail)
 onBeforeUnmount(() => {
@@ -141,300 +216,209 @@ onBeforeUnmount(() => {
 
 <template>
   <AppShell>
-    <section class="heading">
-      <div>
-        <p>CODE REVIEW DETAIL</p>
-        <h1>代码审查详情</h1>
-        <span>报告结果、文件审核状态和执行记录集中展示。</span>
-      </div>
-      <div class="actions">
-        <ElButton @click="router.push({ name: 'code-review' })">返回列表</ElButton
-        ><ElButton type="primary" :loading="loading" @click="loadDetail">刷新</ElButton>
-      </div>
-    </section>
-    <div v-loading="loading" class="detail">
+    <div v-loading="loading" class="report-page">
       <template v-if="detail">
-        <div class="summary-row">
-          <section class="card report summary-report">
-            <div class="title">
-              <div>
-                <h2>报告结果 · {{ reviewSource }}</h2>
-                <p>{{ detail.commit_message }}</p>
-                <div class="report-meta">
-                  <span>{{
-                    detail.report ? `共 ${suggestions.length} 条审核建议` : '尚未生成完整报告'
-                  }}</span>
-                  <code>{{ detail.commit_sha.slice(0, 8) }}</code>
-                  <ElLink
-                    v-if="detail.repository !== 'local/staged'"
-                    :href="prUrl"
-                    target="_blank"
-                    type="primary"
-                    >查看 PR ↗</ElLink
-                  >
-                </div>
-              </div>
-              <ElTag :type="summaryStatus.type">{{ summaryStatus.label }}</ElTag>
+        <header class="report-header">
+          <div>
+            <p class="breadcrumb">代码审查 / 审查报告</p>
+            <div class="headline">
+              <h1>代码审查报告</h1>
+              <ElTag type="success">多 Agent 审查</ElTag>
             </div>
-            <ElAlert
-              v-if="detail.failure_reason"
-              :title="detail.failure_reason"
-              type="error"
-              :closable="false"
-              show-icon
-            />
-            <ElAlert
-              v-else-if="detail.status === 'succeeded' && incompleteReview"
-              title="部分文件未完成审查，请以下方文件状态和失败原因为准"
-              type="warning"
-              :closable="false"
-              show-icon
-            />
-            <ElAlert
-              v-else-if="detail.status === 'succeeded' && !suggestions.length"
-              title="本次审核未发现有充分依据的问题"
-              type="success"
-              :closable="false"
-              show-icon
-            />
-          </section>
-
-          <section class="card usage-card">
-            <h2>Token 消耗汇总</h2>
-            <div class="run-info">
-              <div>
-                <span>模型</span><strong>{{ latestAttempt?.model ?? '—' }}</strong>
-              </div>
-              <div>
-                <span>总耗时</span><strong>{{ duration(detail.duration_ms) }}</strong>
-              </div>
-              <div>
-                <span>输入 Token</span><strong>{{ tokens(detail.usage.input_tokens) }}</strong>
-              </div>
-              <div>
-                <span>输出 Token</span><strong>{{ tokens(detail.usage.output_tokens) }}</strong>
-              </div>
-            </div>
-          </section>
-        </div>
-
-        <section class="card">
-          <div class="title">
-            <div>
-              <h2>文件审核结果与执行记录</h2>
-              <p>同一文件跨批次的审核和执行信息已合并展示</p>
-            </div>
-            <div class="table-tools">
-              <span class="muted"
-                >{{ filteredFiles.length }} / {{ combinedFiles.length }} 个文件</span
+            <div class="snapshot-bar">
+              <span class="snapshot-field"
+                ><b class="field-icon">●</b><strong>{{ detail.repository }}</strong></span
               >
-              <ElSelect v-model="fileStatusFilter" aria-label="状态筛选" class="status-filter">
-                <ElOption label="全部状态" value="all" />
-                <ElOption label="已审完" value="completed" />
-                <ElOption label="部分审完" value="partial" />
-                <ElOption label="执行失败" value="failed" />
-                <ElOption label="未审查" value="unreviewed" />
-                <ElOption label="无法确认" value="unknown" />
-              </ElSelect>
+              <span class="snapshot-field"
+                ><b class="field-icon">⑂</b><strong>{{ sourceBranch }}</strong></span
+              >
+              <span class="snapshot-field"
+                ><b class="field-icon">⌁</b
+                ><strong>{{ detail.commit_sha.slice(0, 8) }}</strong></span
+              >
+              <span class="commit-message">{{ displayedCommitMessage }}</span>
+              <span class="snapshot-time"
+                >审查时间：{{ formatTime(detail.finished_time ?? detail.created_time) }}</span
+              >
+              <span>耗时：{{ duration(detail.duration_ms) }}</span>
             </div>
+            <p class="source legacy-source">
+              <strong>{{ detail.repository }}</strong><code>{{
+                detail.commit_sha.slice(0, 8)
+              }}</code
+              >{{ detail.commit_message }}
+            </p>
           </div>
-          <ElTable :data="pagedFiles" empty-text="暂无可展示的文件审核结果" class="result-table">
-            <ElTableColumn label="文件" min-width="240">
-              <template #default="scope"
-                ><code class="path">{{ scope.row.path }}</code></template
-              >
-            </ElTableColumn>
-            <ElTableColumn label="状态" width="110">
-              <template #default="scope"
-                ><ElTag :type="fileStatus[scope.row.status].type">{{
-                  fileStatus[scope.row.status].label
-                }}</ElTag></template
-              >
-            </ElTableColumn>
-            <ElTableColumn label="改动行号" min-width="220">
-              <template #default="scope"
-                ><div class="cell-lines">
-                  <span
-                    v-for="range in scope.row.ranges.length ? scope.row.ranges : ['无行号信息']"
-                    :key="range"
-                    >{{ range }}</span
-                  >
-                </div></template
-              >
-            </ElTableColumn>
-            <ElTableColumn label="失败或未审原因" min-width="220">
-              <template #default="scope"
-                ><div v-if="scope.row.reasons.length" class="cell-lines">
-                  <span v-for="reason in scope.row.reasons" :key="reason">{{ reason }}</span>
+          <div class="header-side">
+            <ElTag size="large" :type="tagType(detail.status)">{{
+              statusLabel[detail.status] ?? detail.status
+            }}</ElTag>
+            <div class="actions no-print">
+              <ElButton @click="router.push({ name: 'code-review' })">返回</ElButton
+              ><ElButton :loading="retrying" @click="retry">重新审查</ElButton
+              ><ElButton type="primary" @click="exportPdf">导出 PDF</ElButton>
+            </div>
+            <small
+              >审查时间：{{ formatTime(detail.finished_time ?? detail.created_time) }} · 耗时：{{
+                duration(detail.duration_ms)
+              }}</small
+            >
+          </div>
+        </header>
+
+        <section class="overview panel">
+          <div>
+            <strong>{{ changedFileCount }}</strong><span>变更文件</span>
+          </div>
+          <div>
+            <strong>{{ reviewedFileCount }}</strong><span>已审查文件</span>
+          </div>
+          <div>
+            <strong class="success">{{ coverage }}%</strong><span>审查覆盖率</span>
+          </div>
+          <div>
+            <strong class="danger">{{ blockingCount }}</strong><span>阻塞问题</span>
+          </div>
+          <div>
+            <strong class="advisory">{{ advisoryCount }}</strong><span>建议优化</span>
+          </div>
+        </section>
+        <ElAlert
+          v-if="detail.failure_reason"
+          :title="detail.failure_reason"
+          type="error"
+          :closable="false"
+          show-icon
+        />
+        <ElAlert
+          v-else-if="incomplete"
+          title="审查未完整完成，请以各审查维度状态为准"
+          type="warning"
+          :closable="false"
+          show-icon
+        />
+
+        <section class="panel">
+          <h2>审查维度（4）</h2>
+          <div class="dimension-grid">
+            <button
+              v-for="item in dimensions"
+              :key="item.key"
+              class="dimension-card no-print"
+              :class="{ active: activeDimension === item.key }"
+              @click="activeDimension = item.key"
+            >
+              <div class="card-title">
+                <strong
+                  ><span class="dimension-icon">{{ item.icon }}</span
+                  >{{ item.label }}</strong
+                ><ElTag size="small" :type="tagType(item.status)">{{
+                  statusLabel[item.status]
+                }}</ElTag>
+              </div>
+              <template v-if="item.status !== 'not_applicable'"
+                ><div class="progress-label">
+                  <span>批次进度</span><b>{{ item.completed }} / {{ item.items.length }}</b>
                 </div>
-                <span v-else>—</span></template
-              >
-            </ElTableColumn>
-            <ElTableColumn label="预计输入 Token" min-width="170">
-              <template #default="scope"
-                ><div class="cell-lines">
-                  <span v-for="batch in scope.row.executions" :key="batch.batchNumber"
-                    >批次 {{ batch.batchNumber }}：{{ tokens(batch.estimatedInputTokens) }}</span
-                  ><span v-if="!scope.row.executions.length">—</span>
-                </div></template
-              >
-            </ElTableColumn>
-            <ElTableColumn label="耗时" min-width="140">
-              <template #default="scope"
-                ><div class="cell-lines">
-                  <span v-for="batch in scope.row.executions" :key="batch.batchNumber"
-                    >批次 {{ batch.batchNumber }}：{{ duration(batch.durationMs) }}</span
-                  ><span v-if="!scope.row.executions.length">—</span>
-                </div></template
-              >
-            </ElTableColumn>
-            <ElTableColumn label="建议" min-width="360">
-              <template #default="scope">
-                <div v-if="scope.row.suggestions.length" class="suggestion-list">
-                  <div
-                    v-for="(item, index) in scope.row.suggestions"
-                    :key="`${item.code_location}-${index}`"
-                    class="suggestion-item"
-                  >
-                    <div>
-                      <ElTag
-                        :type="item.conclusion === 'supported' ? 'danger' : 'warning'"
-                        size="small"
-                        effect="plain"
-                        >{{ item.conclusion === 'supported' ? '依据充分' : '需人工验证' }}</ElTag
-                      >
-                      <ElTag
-                        :type="item.handling_level === 'blocking' ? 'danger' : 'info'"
-                        size="small"
-                        effect="plain"
-                        >{{
-                          item.handling_level === 'blocking' ? '必须处理' : '改进建议'
-                        }}</ElTag><code>{{ item.code_location }}</code>
-                    </div>
-                    <p><b>规则：</b>{{ item.rule }}</p>
-                    <p><b>问题：</b>{{ item.problem_and_impact }}</p>
-                    <p><b>依据：</b>{{ item.evidence }}</p>
-                    <p><b>建议：</b>{{ item.recommendation }}</p>
-                  </div>
+                <ElProgress
+                  :percentage="
+                    item.items.length ? Math.round((item.completed / item.items.length) * 100) : 0
+                  "
+                  :show-text="false"
+                />
+                <div class="dimension-counts">
+                  <span class="danger">阻塞 {{ item.blocking }}</span>
+                  <span class="advisory">建议 {{ item.advisory }}</span>
+                  <span class="verification">待确认 {{ item.verification }}</span>
                 </div>
-                <span v-else>—</span>
-              </template>
-            </ElTableColumn>
-          </ElTable>
-          <ElPagination
-            v-if="filteredFiles.length"
-            v-model:current-page="filePage"
-            v-model:page-size="filePageSize"
-            :page-sizes="[10, 20, 50]"
-            :total="filteredFiles.length"
-            layout="total, sizes, prev, pager, next, jumper"
-            class="pagination"
-          />
+                <small class="dimension-duration"
+                  >◷ 耗时：{{ duration(item.duration) }}</small
+                ></template
+              >
+              <p v-else>本次变更没有相关代码</p>
+            </button>
+            <article
+              v-for="item in dimensions"
+              :key="`print-${item.key}`"
+              class="dimension-card print-only"
+            >
+              <div class="card-title">
+                <strong>{{ item.label }}</strong><span>{{ statusLabel[item.status] }}</span>
+              </div>
+              <p>
+                状态 {{ statusLabel[item.status] }} · 批次 {{ item.completed }}/{{
+                  item.items.length
+                }}
+                · 阻塞 {{ item.blocking }} · 建议 {{ item.advisory }} · 待确认
+                {{ item.verification }} · 耗时
+                {{ duration(item.duration) }}
+              </p>
+            </article>
+          </div>
         </section>
 
-        <section v-if="false" class="card execution">
-          <ElCollapse>
-            <ElCollapseItem name="execution">
-              <template #title
-                ><div class="collapse-title">
-                  <strong>执行记录</strong>
-                  <span
-                    >{{ executionFiles.length }} 个文件 /
-                    {{ batches.length }} 个批次，默认折叠</span
-                  >
-                </div></template
-              >
-              <ElTable :data="pagedBatches" empty-text="旧任务未保存批次执行记录" border>
-                <ElTableColumn label="文件" min-width="240">
-                  <template #default="scope"
-                    ><code class="path">{{ scope.row.path }}</code></template
-                  >
-                </ElTableColumn>
-                <ElTableColumn label="批次与状态" min-width="190">
-                  <template #default="scope">
-                    <div class="execution-values">
-                      <div v-for="batch in scope.row.batches" :key="batch.batchNumber">
-                        <span
-                          >批次 {{ batch.batchNumber }} ·
-                          {{ batch.side === 'frontend' ? '前端' : '后端' }}</span
-                        >
-                        <ElTag :type="tagType(batch.status)" size="small">{{
-                          batchLabels[batch.status] ?? batch.status
-                        }}</ElTag>
-                      </div>
-                    </div>
-                  </template>
-                </ElTableColumn>
-                <ElTableColumn label="耗时" min-width="140">
-                  <template #default="scope"
-                    ><div class="execution-values">
-                      <span v-for="batch in scope.row.batches" :key="batch.batchNumber"
-                        >批次 {{ batch.batchNumber }}：{{ duration(batch.durationMs) }}</span
-                      >
-                    </div></template
-                  >
-                </ElTableColumn>
-                <ElTableColumn label="预计输入 Token" min-width="170">
-                  <template #default="scope"
-                    ><div class="execution-values">
-                      <span v-for="batch in scope.row.batches" :key="batch.batchNumber"
-                        >批次 {{ batch.batchNumber }}：{{
-                          tokens(batch.estimatedInputTokens)
-                        }}</span
-                      >
-                    </div></template
-                  >
-                </ElTableColumn>
-                <ElTableColumn label="改动行号" min-width="230">
-                  <template #default="scope">
-                    <div class="execution-values">
-                      <div v-for="batch in scope.row.batches" :key="batch.batchNumber">
-                        <span>批次 {{ batch.batchNumber }}：{{ batch.range }}</span>
-                      </div>
-                    </div>
-                  </template>
-                </ElTableColumn>
-                <ElTableColumn label="失败原因" min-width="200">
-                  <template #default="scope">
-                    <div
-                      v-if="scope.row.batches.some((batch) => batch.error)"
-                      class="execution-values error"
-                    >
-                      <span
-                        v-for="batch in scope.row.batches.filter((item) => item.error)"
-                        :key="batch.batchNumber"
-                        >批次 {{ batch.batchNumber }}：{{ batch.error }}</span
-                      >
-                    </div>
-                    <span v-else>—</span>
-                  </template>
-                </ElTableColumn>
-              </ElTable>
-              <ElPagination
-                v-if="executionFiles.length"
-                v-model:current-page="batchPage"
-                v-model:page-size="batchPageSize"
-                :page-sizes="[10, 20, 50]"
-                :total="executionFiles.length"
-                layout="total, sizes, prev, pager, next, jumper"
-                class="pagination"
-              />
-              <div class="run-info">
+        <section class="panel issues">
+          <h2>问题列表</h2>
+          <ElTabs v-model="activeDimension" class="no-print"
+            ><ElTabPane label="全部问题" name="all" /><ElTabPane
+              v-for="item in dimensionConfigs"
+              :key="item.key"
+              :label="`${item.label} ${countIssues(item.key, () => true)}`"
+              :name="item.key"
+          /></ElTabs>
+          <div class="filters no-print">
+            <ElSelect v-model="levelFilter"
+              ><ElOption label="全部处理等级" value="all" /><ElOption
+                label="阻塞问题"
+                value="blocking" /><ElOption label="建议优化" value="advisory" /></ElSelect
+            ><ElSelect v-model="conclusionFilter"
+              ><ElOption label="全部审查结论" value="all" /><ElOption
+                label="依据充分"
+                value="supported" /><ElOption
+                label="待人工确认"
+                value="needs_human_verification" /></ElSelect
+            ><ElInput v-model="pathFilter" placeholder="搜索文件路径或问题描述" clearable />
+          </div>
+          <h2 class="print-only">审查问题（{{ filteredSuggestions.length }}）</h2>
+          <div v-if="filteredSuggestions.length" class="issue-list">
+            <article
+              v-for="(item, index) in filteredSuggestions"
+              :key="`${item.code_location}-${index}`"
+              class="issue-item"
+            >
+              <header>
+                <span class="chevron">›</span
+                ><ElTag :type="item.handling_level === 'blocking' ? 'danger' : 'warning'">{{
+                  item.handling_level === 'blocking' ? '阻塞' : '建议'
+                }}</ElTag
+                ><ElTag type="info">{{ dimensionLabel[issueDimension(item)] }}</ElTag
+                ><ElTag :type="item.conclusion === 'supported' ? 'success' : 'warning'">{{
+                  item.conclusion === 'supported' ? '结论明确' : '待人工确认'
+                }}</ElTag
+                ><strong>{{ item.problem_and_impact.split(/[。；]/)[0] }}</strong
+                ><code>{{ item.code_location }}</code>
+              </header>
+              <div class="issue-detail">
                 <div>
-                  <span>模型</span><strong>{{ latestAttempt?.model ?? '—' }}</strong>
+                  <b>违反的规范</b>
+                  <p>{{ item.rule }}</p>
                 </div>
                 <div>
-                  <span>总耗时</span><strong>{{ duration(detail.duration_ms) }}</strong>
+                  <b>问题及影响</b>
+                  <p>{{ item.problem_and_impact }}</p>
                 </div>
                 <div>
-                  <span>输入 Token</span><strong>{{ tokens(detail.usage.input_tokens) }}</strong>
+                  <b>代码证据</b>
+                  <pre>{{ item.evidence }}</pre>
                 </div>
                 <div>
-                  <span>输出 Token</span><strong>{{ tokens(detail.usage.output_tokens) }}</strong>
+                  <b>修改建议</b>
+                  <p>{{ item.recommendation }}</p>
                 </div>
               </div>
-            </ElCollapseItem>
-          </ElCollapse>
+            </article>
+          </div>
+          <p v-else class="empty">当前筛选条件下没有审查问题</p>
         </section>
       </template>
     </div>
@@ -442,212 +426,347 @@ onBeforeUnmount(() => {
 </template>
 
 <style scoped lang="scss">
-.heading,
-.top,
-.title {
+.report-page {
+  min-height: 500px;
+  color: #172033;
+}
+.report-header {
+  position: relative;
   display: flex;
-  align-items: center;
   justify-content: space-between;
-  gap: 16px;
+  gap: 24px;
+  margin-bottom: 16px;
+  padding-bottom: 42px;
 }
-.heading {
-  align-items: flex-end;
-  margin-bottom: 22px;
+.breadcrumb {
+  color: #667085;
+  margin: 0 0 16px;
 }
-.heading p {
-  margin: 0;
-  color: #2667ff;
-  font-size: 12px;
-  font-weight: 800;
-  letter-spacing: 0.14em;
-}
-.heading h1 {
-  margin: 8px 0;
-  font-size: 32px;
-}
-.heading span,
-.top p,
-.muted,
-.report p,
-.title p,
-.meta,
-.collapse-title span {
-  color: #7b879a;
-}
-.actions,
-.meta,
-.ranges {
+.headline {
   display: flex;
   align-items: center;
   gap: 12px;
 }
-.detail {
-  min-height: 320px;
+h1 {
+  margin: 0;
+  font-size: 30px;
+}
+h2 {
+  margin: 0 0 16px;
+  font-size: 18px;
+}
+.source {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 12px;
+  align-items: center;
+  color: #667085;
+}
+.legacy-source,
+.header-side small {
+  display: none;
+}
+.snapshot-bar {
+  position: absolute;
+  right: 0;
+  bottom: 6px;
+  left: 0;
+  display: flex;
+  align-items: center;
+  gap: 0;
+  min-width: 0;
+  color: #344054;
+  font-size: 13px;
+}
+.snapshot-field {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 0 14px;
+  border-right: 1px solid #d0d5dd;
+  white-space: nowrap;
+}
+.snapshot-field:first-child {
+  padding-left: 0;
+}
+.field-icon {
   color: #172033;
 }
-.card {
+.commit-message {
+  overflow: hidden;
+  flex: 1;
+  padding: 0 14px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.snapshot-time {
+  margin-left: auto;
+  padding-right: 16px;
+  white-space: nowrap;
+}
+.source code {
+  padding: 4px 8px;
+  border-radius: 6px;
+  background: #f2f4f7;
+}
+.header-side {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 12px;
+}
+.header-side small {
+  color: #667085;
+}
+.actions {
+  display: flex;
+  gap: 8px;
+}
+.panel {
   margin-bottom: 16px;
-  padding: 20px;
-  border: 1px solid #e3e9f2;
+  padding: 18px;
+  border: 1px solid #dfe5ef;
   border-radius: 12px;
   background: #fff;
 }
-.card h2 {
-  margin: 0;
-  font-size: 17px;
-}
-.summary-row {
+.overview {
   display: grid;
-  grid-template-columns: minmax(0, 1.35fr) minmax(420px, 1fr);
-  gap: 16px;
-  margin-bottom: 16px;
-}
-.summary-row .card {
-  min-width: 0;
-  margin-bottom: 0;
-}
-.summary-report {
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
-}
-.report-meta {
-  display: flex;
-  align-items: center;
-  flex-wrap: wrap;
-  gap: 10px;
-  margin-top: 10px;
-  color: #7b879a;
-  font-size: 13px;
-}
-.top {
-  align-items: flex-start;
-}
-.top p,
-.report p,
-.title p {
-  margin: 6px 0 0;
-}
-.report .el-alert {
-  margin-top: 16px;
-}
-.table-tools {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.status-filter {
-  width: 140px;
-}
-.result-table {
-  margin-top: 16px;
-}
-.result-table :deep(.el-table__cell) {
-  padding: 10px;
-}
-.result-table :deep(.el-table__cell > .cell) {
+  grid-template-columns: repeat(5, 1fr);
   padding: 0;
 }
-.path {
-  overflow-wrap: anywhere;
-  font-weight: 700;
-}
-.cell-lines,
-.execution-values {
+.overview > div {
   display: grid;
-  gap: 6px;
+  place-items: center;
+  gap: 4px;
+  padding: 20px 12px;
+  border-right: 1px solid #e6eaf0;
 }
-.cell-lines span,
-.execution-values span {
-  color: #7b879a;
+.overview > div:last-child {
+  border: 0;
 }
-.execution-values > div {
+.overview strong {
+  font-size: 25px;
+}
+.overview span {
+  color: #667085;
+}
+.success {
+  color: #087443;
+}
+.danger {
+  color: #d92d20;
+}
+.advisory {
+  color: #175cd3;
+}
+.verification {
+  color: #b54708;
+}
+.dimension-grid {
+  display: grid;
+  grid-template-columns: repeat(4, 1fr);
+  gap: 16px;
+}
+.dimension-card {
+  min-width: 0;
+  padding: 16px;
+  border: 1px solid #dfe5ef;
+  border-radius: 10px;
+  background: #fff;
+  color: inherit;
+  text-align: left;
+}
+button.dimension-card {
+  cursor: pointer;
+}
+.dimension-card.active {
+  border-color: #2667ff;
+  box-shadow: 0 0 0 1px #2667ff;
+}
+.card-title,
+.progress-label {
   display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.card-title strong {
+  display: inline-flex;
   align-items: center;
   gap: 8px;
 }
-.expanded-content {
-  padding: 12px 20px;
-}
-.pagination {
-  justify-content: flex-end;
-  margin-top: 16px;
-}
-.error {
-  color: #f56c6c;
-}
-.suggestion-list {
+.dimension-icon {
   display: grid;
-  gap: 10px;
-}
-.suggestion-item {
-  padding-bottom: 10px;
-  border-bottom: 1px solid #e3e9f2;
-}
-.suggestion-item:last-child {
-  padding-bottom: 0;
-  border-bottom: 0;
-}
-.suggestion-item > div {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-}
-.suggestion-item p {
-  margin: 6px 0 0;
-  line-height: 1.5;
-  white-space: pre-wrap;
-}
-.execution {
-  padding-top: 4px;
-  padding-bottom: 4px;
-}
-.collapse-title {
-  display: flex;
-  align-items: center;
-  gap: 12px;
-}
-.collapse-title strong {
+  width: 28px;
+  height: 28px;
+  place-items: center;
+  border-radius: 8px;
+  background: #eef4ff;
+  color: #2667ff;
   font-size: 17px;
 }
-.collapse-title span {
-  font-size: 12px;
-  font-weight: 400;
+.progress-label {
+  margin: 18px 0 8px;
+  font-size: 13px;
 }
-.run-info {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 10px;
-  margin-top: 16px;
+.dimension-counts {
+  display: flex;
+  justify-content: space-between;
+  gap: 8px;
+  margin: 14px 0;
+  font-size: 13px;
 }
-.run-info > div {
-  padding: 14px;
-  border-radius: 8px;
-  background: #f6f8fb;
-}
-.run-info span,
-.run-info strong {
+.dimension-duration {
   display: block;
 }
-.run-info span {
-  margin-bottom: 7px;
-  color: #7b879a;
-  font-size: 12px;
+.dimension-card p,
+.dimension-card small {
+  color: #667085;
+}
+.filters {
+  display: grid;
+  grid-template-columns: 190px 220px minmax(260px, 1fr);
+  gap: 12px;
+  margin-bottom: 16px;
+}
+.issue-list {
+  display: grid;
+  gap: 12px;
+}
+.issue-item {
+  overflow: hidden;
+  border: 1px solid #dfe5ef;
+  border-radius: 10px;
+}
+.issue-item > header {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 10px 14px;
+  background: #fafbfc;
+}
+.issue-item header strong {
+  flex: 1;
+}
+.issue-item header code {
+  color: #344054;
+  overflow-wrap: anywhere;
+}
+.chevron {
+  font-size: 22px;
+  transform: rotate(90deg);
+}
+.issue-detail {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+}
+.issue-detail > div {
+  padding: 14px 18px;
+  border-top: 1px solid #e6eaf0;
+}
+.issue-detail > div:nth-child(odd) {
+  border-right: 1px solid #e6eaf0;
+}
+.issue-detail p {
+  margin: 8px 0 0;
+  line-height: 1.6;
+  white-space: pre-wrap;
+}
+.issue-detail pre {
+  margin: 8px 0 0;
+  padding: 12px;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+  border-radius: 6px;
+  background: #f6f8fa;
+  color: #9b1c1c;
+}
+.empty {
+  padding: 24px;
+  color: #667085;
+  text-align: center;
+}
+.print-only {
+  display: none;
 }
 @media (max-width: 1100px) {
-  .summary-row {
-    grid-template-columns: 1fr;
+  .dimension-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .overview {
+    grid-template-columns: repeat(3, 1fr);
+  }
+  .report-header {
+    flex-direction: column;
+    padding-bottom: 0;
+  }
+  .snapshot-bar {
+    position: static;
+    flex-wrap: wrap;
+    gap: 10px 0;
+    margin-top: 16px;
+  }
+  .commit-message {
+    min-width: 260px;
+  }
+  .header-side {
+    align-items: flex-start;
   }
 }
-@media (max-width: 820px) {
-  .heading,
-  .top,
-  .top {
-    align-items: flex-start;
-    flex-direction: column;
-  }
-  .run-info {
+@media (max-width: 720px) {
+  .dimension-grid,
+  .overview,
+  .issue-detail,
+  .filters {
     grid-template-columns: 1fr;
+  }
+  .overview > div {
+    border-right: 0;
+    border-bottom: 1px solid #e6eaf0;
+  }
+  .issue-detail > div:nth-child(odd) {
+    border-right: 0;
+  }
+  .issue-item > header {
+    flex-wrap: wrap;
+  }
+}
+@media print {
+  :global(.app-sidebar) {
+    display: none !important;
+  }
+  :global(.app-shell) {
+    display: block !important;
+    background: #fff !important;
+  }
+  :global(.app-content) {
+    padding: 0 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  .panel {
+    break-inside: avoid;
+    box-shadow: none;
+  }
+  .issue-item {
+    break-inside: avoid;
+  }
+  .report-page {
+    font-size: 10pt;
+  }
+  .dimension-grid {
+    grid-template-columns: repeat(2, 1fr);
+  }
+  .issue-detail {
+    grid-template-columns: 1fr 1fr;
+  }
+  @page {
+    size: A4 portrait;
+    margin: 12mm;
   }
 }
 </style>

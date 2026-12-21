@@ -27,7 +27,11 @@ export interface CodeReviewSuggestion {
   recommendation: string
   handling_level: 'blocking' | 'advisory'
   conclusion: 'supported' | 'needs_human_verification'
+  dimension?: CodeReviewDimension | null
 }
+
+export type CodeReviewDimension =
+  'frontend_code' | 'backend_code' | 'frontend_security' | 'backend_security'
 
 export interface CodeReviewReport {
   commit_sha: string
@@ -59,6 +63,7 @@ export interface CodeReviewBatchFile {
 
 export interface CodeReviewBatchExecution {
   batch_number: number
+  dimension?: CodeReviewDimension | null
   side: 'frontend' | 'backend' | 'mixed'
   files: CodeReviewBatchFile[]
   estimated_input_tokens: number

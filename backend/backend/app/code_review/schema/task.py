@@ -98,6 +98,12 @@ class CodeReviewSuggestion(SchemaBase):
     recommendation: str
     handling_level: Literal['blocking', 'advisory']
     conclusion: Literal['supported', 'needs_human_verification']
+    dimension: Literal[
+        'frontend_code',
+        'backend_code',
+        'frontend_security',
+        'backend_security',
+    ] | None = None
 
 
 class SkippedCodeReviewFile(SchemaBase):
@@ -160,6 +166,12 @@ class CodeReviewBatchExecution(SchemaBase):
     """Observable execution state for one diff review batch."""
 
     batch_number: int
+    dimension: Literal[
+        'frontend_code',
+        'backend_code',
+        'frontend_security',
+        'backend_security',
+    ] | None = None
     side: Literal['frontend', 'backend', 'mixed']
     files: list[CodeReviewBatchFile] = Field(default_factory=list)
     estimated_input_tokens: int
@@ -203,6 +215,7 @@ class CodeReviewTaskExecutionDetail(GetCodeReviewTaskDetail):
     duration_ms: int | None = None
     attempts: list[CodeReviewAttemptDetail] = Field(default_factory=list)
     usage: CodeReviewUsage = Field(default_factory=CodeReviewUsage)
+
 
 class StagedReviewResult(BaseModel):
     files: list[str]

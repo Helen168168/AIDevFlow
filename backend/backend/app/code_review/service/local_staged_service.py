@@ -45,6 +45,9 @@ def _read_staged_review() -> StagedReviewResult:
             raise errors.RequestError(msg='本地 Git 仓库没有可比较的 HEAD') from exc
         if not isinstance(commit, Commit):
             raise errors.RequestError(msg='本地 Git 仓库 HEAD 不是提交对象')
+        followed_refs, _ = repo.refs.follow(b'HEAD')
+        branch_ref = followed_refs[-1] if followed_refs else b'HEAD'
+        branch = branch_ref.removeprefix(b'refs/heads/').decode('utf-8', errors='replace')
 
         # commit_index builds temporary tree objects. Keep those objects in memory;
         # the mounted repository object store remains strictly read-only.
@@ -81,7 +84,7 @@ def _read_staged_review() -> StagedReviewResult:
             repository=LOCAL_REPOSITORY,
             pull_request_number=1,
             commit_sha=snapshot,
-            commit_message=f'本地暂存区快照（基于 {head.decode()[:12]}）',
+            commit_message=f'本地暂存区快照 · 提交分支：{branch} · 基于 {head.decode()[:12]}',
             diff=diff,
         )
         return StagedReviewResult(files=files, snapshot=snapshot, task=task)
