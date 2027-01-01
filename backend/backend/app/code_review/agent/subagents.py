@@ -2,6 +2,7 @@ from pathlib import Path
 
 from backend.app.code_review.agent.review_session import ReviewSession
 
+from agent_foundation import SubagentConfig
 
 # 获取当前文件所在目录下的 prompts 目录
 PROMPT_DIR = Path(__file__).resolve().parent / 'prompts'
@@ -25,7 +26,7 @@ def build_subagents(
     backend_session: ReviewSession,
     frontend_security_session: ReviewSession,
     backend_security_session: ReviewSession,
-) -> list[dict[str, object]]:
+) -> list[SubagentConfig]:
     """构建四个专业审查子 Agent。"""
 
     return [

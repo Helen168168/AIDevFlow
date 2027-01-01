@@ -13,6 +13,26 @@ from backend.app.code_review.agent import (
 )
 from backend.app.code_review.schema.task import CodeReviewReport, CodeReviewSuggestion
 from backend.app.code_review.service.diff_service import diff_preparation_service
+from backend.app.code_review.validator.report_validator import ParsedLocation, _changed_line_ranges, _parse_locations
+
+
+def test_windows_diff_keeps_line_ranges_on_the_same_path() -> None:
+    diff = 'diff --git a/file.py b/file.py\r\n@@ -2 +2 @@\r\n-old\r\n+new\r\n'
+    assert _changed_line_ranges(diff) == {'file.py': [(2, 2)]}
+
+
+def test_long_review_annotation_keeps_each_line_separate() -> None:
+    agent = 'backend/backend/app/code_review/agent/review_agent.py'
+    subagents = 'backend/backend/app/code_review/agent/subagents.py'
+    location = (
+        f'{agent} (line 7 removed deepagents import); '
+        f'{subagents} (line 2 added agent_foundation import, line 26 changed return type to list[SubagentConfig])'
+    )
+    assert _parse_locations(location) == [
+        ParsedLocation(agent, 7, 7),
+        ParsedLocation(subagents, 2, 2),
+        ParsedLocation(subagents, 26, 26),
+    ]
 
 
 def build_model_task() -> CodeReviewInput:
@@ -50,7 +70,7 @@ def test_agent_returns_report_for_original_commit() -> None:
         async def ainvoke(self, _input: object) -> dict[str, object]:
             await tools[0](1)
             await tools[1](1, [])
-            return {'messages': [], 'structured_response': {'commit_sha': task.commit_sha}}
+            return {'status': 'completed', 'messages': [], 'structured_response': {'commit_sha': task.commit_sha}}
 
     def create_agent(**kwargs: object) -> FakeAgent:
         tools.extend(kwargs['tools'])
@@ -58,7 +78,7 @@ def test_agent_returns_report_for_original_commit() -> None:
 
     with (
         patch('backend.app.code_review.agent.review_agent.CodeReviewAgent._create_model'),
-        patch('backend.app.code_review.agent.review_agent.create_deep_agent', side_effect=create_agent),
+        patch('backend.app.code_review.agent.review_agent.create_agent', side_effect=create_agent),
     ):
         result = asyncio.run(code_review_agent.run(task))
 
@@ -416,7 +436,7 @@ def test_agent_records_planned_and_completed_batches() -> None:
         async def ainvoke(self, _input: object) -> dict[str, object]:
             await tools[0](1)
             await tools[1](1, [])
-            return {'messages': [], 'structured_response': {'commit_sha': task.commit_sha}}
+            return {'status': 'completed', 'messages': [], 'structured_response': {'commit_sha': task.commit_sha}}
 
     def create_agent(**kwargs: object) -> FakeAgent:
         tools.extend(kwargs['tools'])
@@ -424,7 +444,7 @@ def test_agent_records_planned_and_completed_batches() -> None:
 
     with (
         patch('backend.app.code_review.agent.review_agent.CodeReviewAgent._create_model'),
-        patch('backend.app.code_review.agent.review_agent.create_deep_agent', side_effect=create_agent),
+        patch('backend.app.code_review.agent.review_agent.create_agent', side_effect=create_agent),
     ):
         asyncio.run(code_review_agent.run(task, batch_progress=record))
 
@@ -455,7 +475,7 @@ def test_review_context_is_loaded_once_and_reused_for_all_batches() -> None:
         async def ainvoke(self, _input: object) -> dict[str, object]:
             await tools[0](1)
             await tools[1](1, [])
-            return {'messages': [], 'structured_response': {'commit_sha': task.commit_sha}}
+            return {'status': 'completed', 'messages': [], 'structured_response': {'commit_sha': task.commit_sha}}
 
     def create_agent(**kwargs: object) -> FakeAgent:
         tools.extend(kwargs['tools'])
@@ -464,7 +484,7 @@ def test_review_context_is_loaded_once_and_reused_for_all_batches() -> None:
     with (
         patch('backend.app.code_review.agent.review_agent.load_review_context', return_value=context) as load,
         patch('backend.app.code_review.agent.review_agent.CodeReviewAgent._create_model'),
-        patch('backend.app.code_review.agent.review_agent.create_deep_agent', side_effect=create_agent) as create,
+        patch('backend.app.code_review.agent.review_agent.create_agent', side_effect=create_agent) as create,
     ):
         asyncio.run(code_review_agent.run(task))
 

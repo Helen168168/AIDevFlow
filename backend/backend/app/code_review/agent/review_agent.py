@@ -7,8 +7,8 @@ import time
 # Callable 描述函数签名；Awaitable 描述可通过 await 等待的对象。
 from collections.abc import Awaitable, Callable
 
-# Deep Agents 负责构建 Agent；ChatOpenAI 提供 OpenAI 兼容模型接口。
-from deepagents import create_deep_agent
+from agent_foundation import create_agent, create_initial_state
+from langchain_core.messages import HumanMessage
 from langchain_openai import ChatOpenAI
 
 # 导入审查规范路径、提示词构建方法及上下文加载方法。
@@ -236,46 +236,45 @@ class CodeReviewAgent:
             backend_security_session=sessions['backend_security'],
         )
         primary_session = next(current for current in sessions.values() if current.executions)
-        # 创建并配置 Deep Agents 实例；此处尚未启动审查任务。
-        agent = create_deep_agent(
-           # 创建模型
+
+        agent = create_agent(
             model=self._create_model(),
-
-            # 主 Agent 提示词
             system_prompt=SUPERVISOR_PROMPT,
-
-            # 注册四个子 Agent
             subagents=subagents,
-
-            # 保留顶层工具以兼容旧任务执行器；多 Agent 调度由 supervisor 提示词约束。
             tools=[
                 primary_session.get_review_batch,
                 primary_session.submit_batch_review,
                 primary_session.mark_batch_unreviewed,
             ],
-
-            # 最终结构化报告
-            response_format=CodeReviewReport,
+        
+            enable_planning=True,
+            enable_logging=True,
+       
         )
+        
         # 记录高精度计时起点（不包含前面的预处理和 Agent 创建）。
         started = time.perf_counter()
         try:
-            # 异步超时上下文：限制整个 ainvoke 执行过程，而非单次模型请求。
-            async with asyncio.timeout(settings.CODE_REVIEW_MODEL_TIMEOUT_SECONDS):
-                # 启动 Agent 并等待执行完成；模型与工具之间的多轮执行由框架负责。
-                raw_result = await agent.ainvoke({
-                    'messages': [
-                        {
-                            'role': 'user',
-                            # 用户消息提供提交 SHA、批次数量及任务要求；具体 Diff 通过工具获取。
-                            'content': (
-                                f'Review commit {task.commit_sha}. '
-                                'Delegate all applicable architecture and security '
-                                'review tasks to the registered subagents.'
-                            ),
-                        }
-                    ]
-                })
+            async with asyncio.timeout(
+                settings.CODE_REVIEW_MODEL_TIMEOUT_SECONDS
+            ):
+                state = create_initial_state([
+                    HumanMessage(
+                        content=(
+                            f"Review commit {task.commit_sha}. "
+                            "Delegate all applicable architecture and security "
+                            "review tasks to the registered subagents."
+                        )
+                    )
+                ])
+
+                raw_result = await agent.ainvoke(state)
+
+                # 检查 AF 执行状态
+                if raw_result["status"] != "completed":
+                    raise RuntimeError(
+                        raw_result["error"] or "Agent execution failed"
+                    )
         # 捕获普通执行异常（不包括所有 BaseException 子类）。
         except Exception as exc:
             # 异常时调用会话收尾方法处理尚未结束的批次。

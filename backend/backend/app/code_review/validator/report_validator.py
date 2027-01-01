@@ -4,13 +4,13 @@ from dataclasses import dataclass
 
 from backend.app.code_review.schema.execution import AgentResult, CodeReviewInput
 
-_DIFF_PATH = re.compile(r'(?m)^diff --git a/(.+?) b/(.+?)$')
+_DIFF_PATH = re.compile(r'(?m)^diff --git a/(.+?) b/(.+?)\r?$')
 _HUNK_HEADER = re.compile(r'^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@')
 _LOCATION_SEPARATOR = re.compile(
     r'\s*(?:;|，|；|\n|\band\b|,(?=\s*`?(?:[ab]/)?[^\s,;()]+\.[A-Za-z0-9]+))\s*',
     re.IGNORECASE,
 )
-_LOCATION_ANNOTATION = re.compile(r'\s+(?:\([^\r\n()]{1,80}\)|\[[^\r\n\[\]]{1,80}\])\s*$')
+_LOCATION_ANNOTATION = re.compile(r'\s+(?:\([^\r\n()]+\)|\[[^\r\n\[\]]+\])\s*$')
 _LOCATION_LINE = re.compile(r'(?::L?(\d+)(?:-L?(\d+))?|#L(\d+)(?:-L?(\d+))?)$')
 _LOCATION_NAMED_LINE = re.compile(r'\blines?\s+(\d+)(?:\s*[-\u2013\u2014]\s*(\d+))?', re.IGNORECASE)
 _LOCATION_SUMMARY_SUFFIX = re.compile(
@@ -60,24 +60,26 @@ def _parse_locations(code_location: str) -> list[ParsedLocation]:
         # ``path.py (deleted) + 6 other module files deleted``. The summary is
         # not a verifiable location, while the explicit path before it is.
         normalized = _LOCATION_SUMMARY_SUFFIX.sub('', normalized).strip()
-        named_line_match = _LOCATION_NAMED_LINE.search(normalized)
-        named_start = named_end = None
-        if named_line_match:
-            named_start = int(named_line_match.group(1))
-            named_end = int(named_line_match.group(2) or named_start)
+        named_lines = list(_LOCATION_NAMED_LINE.finditer(normalized))
         normalized = _LOCATION_ANNOTATION.sub('', normalized).strip()
-        if named_line_match and ', line' in normalized.lower():
+        if named_lines and ', line' in normalized.lower():
             normalized = normalized[: normalized.lower().rfind(', line')].strip()
         line_match = _LOCATION_LINE.search(normalized)
-        start_line, end_line = named_start, named_end
         if line_match:
             start_line = int(line_match.group(1) or line_match.group(3))
             end_line = int(line_match.group(2) or line_match.group(4) or start_line)
             normalized = normalized[: line_match.start()].strip()
         if normalized.startswith(('a/', 'b/')):
             normalized = normalized[2:]
-        if normalized:
+        if not normalized:
+            continue
+        if line_match:
             locations.append(ParsedLocation(normalized, start_line, end_line))
+        elif not named_lines:
+            locations.append(ParsedLocation(normalized, None, None))
+        for match in named_lines:
+            start = int(match.group(1))
+            locations.append(ParsedLocation(normalized, start, int(match.group(2) or start)))
     return locations
 
 

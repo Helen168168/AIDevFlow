@@ -8,6 +8,7 @@ authors = [
   { name = "Wu Clan", email = "jianhengwu0407@gmail.com" },
 ]
 dependencies = [
+  "agent-foundation>=0.1.1",
   "alembic>=1.20.1",
   "asgiref>=3.13.0",
   "asyncpg>=0.32.0",
